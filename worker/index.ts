@@ -1,12 +1,13 @@
-export default {
-  fetch(request) {
-    const url = new URL(request.url);
+import { Hono } from "hono";
 
-    if (url.pathname.startsWith("/api/")) {
-      return Response.json({
-        name: "Cloudflare",
-      });
-    }
-		return new Response(null, { status: 404 });
-  },
-} satisfies ExportedHandler<Env>;
+const app = new Hono();
+
+app.get("/api/health", (c) => {
+  return c.json({
+    status: "online",
+    application: "D&D Character Creator",
+    version: "0.1.0",
+  });
+});
+
+export default app;

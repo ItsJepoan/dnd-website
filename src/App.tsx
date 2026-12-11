@@ -1,148 +1,95 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import cloudflareLogo from './assets/cloudflare.svg'
-import heroImg from './assets/hero.png'
-import './App.css'
+import { useEffect, useState } from "react";
+import { Dices, Users, BookOpen, Shield } from "lucide-react";
 
 function App() {
-  const [count, setCount] = useState(0)
-  const [name, setName] = useState('unknown')
+  const [status, setStatus] = useState("Connecting");
+
+  useEffect(() => {
+    fetch("/api/health")
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error("Backend unavailable");
+        }
+        return response.json();
+      })
+      .then((data) => setStatus(data.status))
+      .catch(() => setStatus("offline"));
+  }, []);
+
+  const features = [
+    {
+      title: "Characters",
+      description: "Create and manage your D&D characters.",
+      icon: Users,
+    },
+    {
+      title: "Compendium",
+      description: "Explore spells, classes, items and rules.",
+      icon: BookOpen,
+    },
+    {
+      title: "Administration",
+      description: "Manage users and website content.",
+      icon: Shield,
+    },
+  ];
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <div className="min-h-screen bg-zinc-950 text-zinc-100">
+      <header className="border-b border-zinc-800">
+        <div className="mx-auto flex max-w-6xl items-center gap-3 p-6">
+          <Dices className="text-amber-500" size={30} />
+          <span className="text-xl font-bold">
+            D&D Character Creator
+          </span>
         </div>
-        <div>
-          <h1>Get started with Cloudflare</h1>
-          <p>
-            Edit <code>src/App.tsx</code> or <code>worker/index.ts</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <ul style={{ display: 'flex', gap: '1rem', listStyle: 'none', padding: 0 }}>
-          <li>
-            <button
-              className="counter"
-              onClick={() => setCount((count) => count + 1)}
+      </header>
+
+      <main className="mx-auto max-w-6xl px-6 py-20">
+        <p className="mb-4 text-sm uppercase tracking-widest text-amber-500">
+          Your adventure begins here
+        </p>
+
+        <h1 className="mb-4 text-5xl font-bold">
+          Forge your character.
+        </h1>
+
+        <p className="mb-12 max-w-xl text-lg text-zinc-400">
+          Create characters, explore the rules and prepare
+          for your next adventure.
+        </p>
+
+        <div className="grid gap-6 md:grid-cols-3">
+          {features.map(({ title, description, icon: Icon }) => (
+            <div
+              key={title}
+              className="rounded-xl border border-zinc-800 bg-zinc-900 p-6"
             >
-              Count is {count}
-            </button>
-          </li>
-          <li>
-          <button
-            className="counter"
-            onClick={() => {
-              fetch('/api/')
-                .then((res) => res.json())
-                .then((data) => setName(data.name))
-            }}
-            aria-label='get name'
-          >
-            Name from API is: {name}
-          </button>
-          </li>
-        </ul>
-
-
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-            <li>
-              <a href="https://workers.cloudflare.com/" target="_blank">
-                <img className="button-icon" src={cloudflareLogo} alt="" />
-                Workers Docs
-              </a>
-            </li>
-          </ul>
+              <Icon className="mb-4 text-amber-500" size={28} />
+              <h2 className="mb-2 text-xl font-semibold">
+                {title}
+              </h2>
+              <p className="text-zinc-400">{description}</p>
+              <p className="mt-6 text-sm text-zinc-500">
+                Coming soon
+              </p>
+            </div>
+          ))}
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+        <div className="mt-12 flex items-center gap-2 text-sm">
+          <span
+            className={`h-2 w-2 rounded-full ${
+              status === "online"
+                ? "bg-green-500"
+                : "bg-red-500"
+            }`}
+          />
+          Backend status: {status}
+        </div>
+      </main>
+    </div>
+  );
 }
 
-export default App
+export default App;

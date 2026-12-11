@@ -1,5 +1,79 @@
+# ==========================================
+# Dependencies
+# ==========================================
+node_modules/
+.pnpm-store/
+.npm/
+.yarn/cache/
+
+# ==========================================
+# Build output
+# ==========================================
+dist/
+dist-ssr/
+build/
+out/
+*.tsbuildinfo
+
+# ==========================================
+# Vite
+# ==========================================
+.vite/
+.vite-temp/
+.vite-inspect/
+*.local
+
+# ==========================================
+# Cloudflare Workers / Wrangler
+# ==========================================
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# ==========================================
+# Environment variables and secrets
+# ==========================================
+.env
+.env.*
+!.env.example
+
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# ==========================================
+# Local databases
+# ==========================================
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-shm
+*.sqlite3-wal
+
+# ==========================================
+# Private data and database backups
+# ==========================================
+backups/
+exports/
+database/backups/
+database/exports/
+data/private/
+data/uploads/
+
+# ==========================================
 # Logs
-logs
+# ==========================================
+logs/
 *.log
 npm-debug.log*
 yarn-debug.log*
@@ -7,25 +81,65 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
-dist
-dist-ssr
-*.local
+# ==========================================
+# Testing and coverage
+# ==========================================
+coverage/
+.nyc_output/
+test-results/
+playwright-report/
+playwright/.cache/
+playwright/.auth/
+.vitest/
 
-# Editor directories and files
+# ==========================================
+# Caches and temporary files
+# ==========================================
+.cache/
+.eslintcache
+.prettiercache
+.tmp/
+temp/
+tmp/
+*.tmp
+*.temp
+
+# ==========================================
+# Visual Studio Code
+# ==========================================
 .vscode/*
 !.vscode/extensions.json
-.idea
-.DS_Store
+!.vscode/settings.json
+!.vscode/launch.json
+!.vscode/tasks.json
+
+# ==========================================
+# Other editors and IDEs
+# ==========================================
+.idea/
+.vs/
 *.suo
 *.ntvs*
 *.njsproj
 *.sln
 *.sw?
+*.iml
 
-# wrangler files
-.wrangler
-.dev.vars*
-!.dev.vars.example
-.env*
-!.env.example
+# ==========================================
+# Operating system files
+# ==========================================
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN$
+
+# ==========================================
+# Miscellaneous
+# ==========================================
+*.bak
+*.orig
+*.rej
+*.tgz
