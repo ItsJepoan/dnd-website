@@ -29,7 +29,7 @@ app.get("/api/health", async (c) => {
     {
       status: healthy ? "online" : "degraded",
       application: "D&D Character Creator",
-      version: "0.1.0",
+      version: "0.1.1",
     },
     healthy ? 200 : 503
   );
