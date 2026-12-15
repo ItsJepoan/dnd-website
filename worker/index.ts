@@ -1,5 +1,7 @@
 import { Hono, type MiddlewareHandler } from "hono";
 import { createAuth, type AuthSession } from "./auth/index.js";
+import { adminActions } from "./auth/actions.js";
+import { z } from "zod";
 
 type AppEnv = { Bindings: Env; Variables: { user: AuthSession["user"] } };
 const app = new Hono<AppEnv>();
@@ -21,7 +23,43 @@ const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
-app.use("/api/auth/admin/*", requireSession, requireAdmin);
+// Return only the fields displayed in the dashboard. Treat search text literally.
+app.get("/api/admin/accounts", requireSession, requireAdmin, async (c) => {
+  const parsed = z.object({
+    field: z.enum(["name", "email"]),
+    query: z.string().max(254),
+    page: z.coerce.number().int().min(0).max(1000000),
+  }).safeParse(c.req.query());
+  if (!parsed.success) return c.json({ error: "Invalid search" }, 400);
+  const { field, query, page } = parsed.data;
+  const db = c.env.dnd_players;
+  const where = " WHERE instr(lower(" + field + "), lower(?)) > 0";
+  const [rows, count] = await db.batch<Record<string, unknown>>([
+    db.prepare("SELECT id, name, email, role, banned FROM user" + where +
+      " ORDER BY email LIMIT 10 OFFSET ?").bind(query, page * 10),
+    db.prepare("SELECT count(*) AS total FROM user" + where).bind(query),
+  ]);
+  return c.json({
+    users: rows.results.map(row => ({ ...row, banned: Boolean(row.banned) })),
+    total: count.results[0].total,
+  });
+});
+
+app.use("/api/auth/admin/*", requireSession, requireAdmin, async (c, next) => {
+  const action = c.req.path.slice("/api/auth/admin/".length);
+  if (c.req.method === "GET" && action === "list-users") return next();
+  const schema = adminActions.get(action);
+  if (!schema || c.req.method !== "POST") return c.json({ error: "Action unavailable" }, 403);
+  if (c.req.header("content-type")?.split(";")[0] !== "application/json") {
+    return c.json({ error: "Expected JSON" }, 415);
+  }
+  const parsed = schema.safeParse(await c.req.raw.clone().json().catch(() => null));
+  if (!parsed.success) return c.json({ error: "Invalid account details" }, 400);
+  if (parsed.data.userId === c.get("user").id) {
+    return c.json({ error: "You cannot administer your own account" }, 403);
+  }
+  return next();
+});
 
 // Infrastructure health check
 app.get("/api/health", async (c) => {

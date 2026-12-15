@@ -3,6 +3,7 @@ import { Users, BookOpen, Shield, CircleUserRound, ChevronDown, LogOut } from "l
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import { authClient } from "./auth-client";
 import Login from "./Login";
+import Administration from "./Administration";
 
 function App() {
   return <BrowserRouter><Layout /></BrowserRouter>;
@@ -72,11 +73,12 @@ function Layout() {
       return <Navigate replace to={"/login?next=" + next + (wasSignedIn ? "&expired=1" : "")} />;
     }
     if (adminOnly && !admin) return <Notice title="Access denied" message="This page requires an administrator account." />;
+    if (adminOnly) return <Administration currentId={user.id} />;
     return (
       <main className="mx-auto max-w-6xl px-5 py-14">
         <p className="mb-3 text-xs uppercase tracking-[.22em] text-amber-400">D&D Character Creator</p>
         <h1 className="border-b border-zinc-800 pb-6 font-serif text-4xl sm:text-5xl">
-          {adminOnly ? "Administration" : "Dashboard"}
+          Dashboard
         </h1>
       </main>
     );

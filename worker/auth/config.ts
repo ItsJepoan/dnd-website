@@ -6,6 +6,8 @@ export function authOptions() {
     appName: "D&D Character Creator",
 
     basePath: "/api/auth",
+    // Accounts are retained. Administrators may disable access and revoke sessions.
+    disabledPaths: ["/admin/remove-user", "/admin/impersonate-user", "/delete-user"],
 
     emailAndPassword: {
       enabled: true,

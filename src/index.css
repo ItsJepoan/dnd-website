@@ -66,3 +66,29 @@ nav a:hover, nav a.active { color: #f6ba59; border-color: currentColor; }
   border-radius: .75rem;
   box-shadow: 0 16px 45px #0009;
 }
+.accounts :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #484448;
+  border-radius: .45rem;
+  background: #141316;
+  padding: .6rem .8rem;
+  color: #fafafa;
+}
+.accounts input[type=search] { width: 100%; padding-left: 2.4rem; }
+.accounts select { cursor: pointer; }
+.accounts li select { width: 10.5rem; }
+.accounts button:disabled { opacity: .42; cursor: default; }
+.accounts button:not(.action):enabled:hover { color: #f6ba59; }
+.accounts dialog {
+  margin: auto;
+  width: min(28rem, 94vw);
+  background: #1b191c;
+  color: #fafafa;
+  border: 1px solid #57412b;
+  border-radius: 1rem;
+  padding: clamp(1rem, 4vw, 2rem);
+}
+.accounts dialog::backdrop { background: #000b; }
+.accounts dialog :is(input, select) { display: block; width: 100%; margin-top: .35rem; }
+.accounts fieldset p { font-size: .9rem; color: #c4bfc6; }
