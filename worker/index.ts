@@ -12,6 +12,9 @@ const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
     headers: c.req.raw.headers,
   });
   if (!session) return c.json({ error: "Authentication required" }, 401);
+  if (session.user.mustChangePassword) {
+    return c.json({ error: "Change your temporary password first" }, 403);
+  }
   c.set("user", session.user);
   await next();
 };
@@ -88,6 +91,22 @@ app.all("/api/auth/sign-up/*", (c) => {
     { error: "Public registration is disabled" },
     403
   );
+});
+
+// Only a successful current-password check may clear the temporary credential flag.
+app.post("/api/auth/change-password", async (c) => {
+  const body = await c.req.raw.clone().json<Record<string, unknown>>().catch(() => null);
+  if (body?.revokeOtherSessions !== true || body.currentPassword === body.newPassword) {
+    return c.json({ code: "NEW_PASSWORD_REQUIRED", message: "Choose a different password." }, 400);
+  }
+  const response = await createAuth(c.env).handler(c.req.raw);
+  if (!response.ok) return response;
+  const { token } = await response.clone().json<{ token: string }>();
+  // A concurrent reset revokes this new session, so it cannot clear a later reset.
+  await c.env.dnd_players.prepare(
+    "UPDATE user SET must_change_password = 0 WHERE id = (SELECT user_id FROM session WHERE token = ?)"
+  ).bind(token).run();
+  return response;
 });
 
 // Better Auth endpoints

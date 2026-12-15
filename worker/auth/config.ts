@@ -6,6 +6,11 @@ export function authOptions() {
     appName: "D&D Character Creator",
 
     basePath: "/api/auth",
+    user: {
+      additionalFields: {
+        mustChangePassword: { type: "boolean", input: false, defaultValue: false },
+      },
+    },
     // Accounts are retained. Administrators may disable access and revoke sessions.
     disabledPaths: ["/admin/remove-user", "/admin/impersonate-user", "/delete-user"],
 
@@ -33,6 +38,7 @@ export function authOptions() {
       storage: "database",
 
       customRules: {
+        "/change-password": { window: 60, max: 5 },
         "/sign-in/email": {
           window: 60,
           max: 5,

@@ -93,7 +93,8 @@ function AccountDialog({ task, close, saved }: {
           {(action === "Create account" || action === "Reset password") && <>
             <label>New password<input type="password" autoComplete="new-password" name="password" minLength={12} maxLength={128} required /></label>
             <label>Confirm password<input type="password" autoComplete="new-password" name="confirm" minLength={12} maxLength={128} required /></label>
-            <p>Use 12–128 characters. Share the password privately. {member && "All sessions will end."}</p>
+            <p>{member && "Verify the account owner’s identity first. All sessions will end. "}
+              Use 12–128 characters. Send a unique temporary password through a private, trusted channel. The user must change it at sign-in.</p>
           </>}
           {action === "Disable account" && <p>This signs the player out and blocks login. Their account and data will be retained.</p>}
           {action === "Enable account" && <p>This restores access using the existing password and role.</p>}

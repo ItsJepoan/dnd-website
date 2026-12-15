@@ -92,3 +92,28 @@ nav a:hover, nav a.active { color: #f6ba59; border-color: currentColor; }
 .accounts dialog::backdrop { background: #000b; }
 .accounts dialog :is(input, select) { display: block; width: 100%; margin-top: .35rem; }
 .accounts fieldset p { font-size: .9rem; color: #c4bfc6; }
+.settings-card {
+  background: #171618;
+  border: 1px solid #39343a;
+  border-radius: .85rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  min-width: 0;
+}
+.settings-card h2 {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  font: 1.5rem Georgia, serif;
+  margin-bottom: .75rem;
+}
+.settings-card h2 svg { color: #f6ba59; }
+.settings-card input {
+  display: block;
+  width: 100%;
+  margin-top: .4rem;
+  padding: .65rem;
+  background: #100f11;
+  border: 1px solid #484448;
+  border-radius: .45rem;
+}
+.settings-card button:not(.action):hover { text-decoration: underline; }

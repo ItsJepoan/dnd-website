@@ -4,6 +4,7 @@ import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation } fr
 import { authClient } from "./auth-client";
 import Login from "./Login";
 import Administration from "./Administration";
+import Settings from "./Settings";
 
 function App() {
   return <BrowserRouter><Layout /></BrowserRouter>;
@@ -41,6 +42,8 @@ function Account({ user }: { user: User }) {
         <p className="my-3 text-xs uppercase tracking-widest text-amber-300">
           {user.role === "admin" ? "Administrator" : "Player"}
         </p>
+        <Link className="block py-3 hover:text-amber-200" to="/settings"
+          onClick={() => document.getElementById("account")?.hidePopover()}>Account settings</Link>
         {failed && <p role="alert">Sign out failed. Try again.</p>}
         <button className="flex w-full items-center gap-2 border-t border-zinc-700 pt-3 hover:text-amber-200"
           disabled={leaving} onClick={signOut}>
@@ -57,7 +60,8 @@ function Layout() {
   const user = data?.user;
   const admin = user?.role === "admin";
   const params = new URLSearchParams(search);
-  const destination = params.get("next") === "/admin" ? "/admin" : "/dashboard";
+  const next = params.get("next");
+  const destination = next === "/admin" || next === "/settings" ? next : "/dashboard";
   const login = pathname === "/login" || pathname === "/login/";
 
   useEffect(() => {
@@ -67,11 +71,12 @@ function Layout() {
     return () => clearTimeout(timer);
   }, [data, refetch]);
 
-  function protectedPage(adminOnly = false) {
+  function protectedPage(path: "/dashboard" | "/admin" | "/settings") {
     if (!user) {
-      const next = adminOnly ? "/admin" : "/dashboard";
-      return <Navigate replace to={"/login?next=" + next + (wasSignedIn ? "&expired=1" : "")} />;
+      return <Navigate replace to={"/login?next=" + path + (wasSignedIn ? "&expired=1" : "")} />;
     }
+    if (path === "/settings" && data) return <Settings key={user.id} session={data} />;
+    const adminOnly = path === "/admin";
     if (adminOnly && !admin) return <Notice title="Access denied" message="This page requires an administrator account." />;
     if (adminOnly) return <Administration currentId={user.id} />;
     return (
@@ -96,10 +101,10 @@ function Layout() {
             D&D Character Creator
           </Link>
           {user ? <>
-            <nav aria-label="Main" className="order-last flex w-full gap-6 text-sm md:order-none md:mr-auto md:ml-8 md:w-auto">
+            {!user.mustChangePassword && <nav aria-label="Main" className="order-last flex w-full gap-6 text-sm md:order-none md:mr-auto md:ml-8 md:w-auto">
               <NavLink to="/dashboard">Dashboard</NavLink>
               {admin && <NavLink to="/admin">Administration</NavLink>}
-            </nav>
+            </nav>}
             <Account user={user} />
           </> : !login && !isPending && <Link className="action" to="/login">Sign in</Link>}
         </div>
@@ -107,13 +112,14 @@ function Layout() {
       {isPending ? <p role="status" className="p-12 text-center">Checking session…</p>
         : error ? <div role="alert" className="p-12 text-center">
           Couldn’t check your session. <button className="action" onClick={() => refetch()}>Retry</button>
-        </div> : (
+        </div> : user?.mustChangePassword && pathname !== "/settings" ? <Navigate replace to="/settings" /> : (
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/login" element={user ? <Navigate replace to={destination} />
               : <Login destination={destination} expired={params.has("expired")} />} />
-            <Route path="/dashboard" element={protectedPage()} />
-            <Route path="/admin" element={protectedPage(true)} />
+            <Route path="/dashboard" element={protectedPage("/dashboard")} />
+            <Route path="/admin" element={protectedPage("/admin")} />
+            <Route path="/settings" element={protectedPage("/settings")} />
             <Route path="*" element={<Notice title="Page not found" message="This address doesn’t match a page." />} />
           </Routes>
         )}

@@ -65,6 +65,10 @@ export default function Login({ destination, expired }: { destination: string; e
           <button type="submit" className="action w-full justify-center py-3" disabled={busy}>
             {busy ? "Signing in…" : "Sign in"} <ArrowRight size={18} />
           </button>
+          <details className="mt-5 text-sm text-zinc-400">
+            <summary className="cursor-pointer text-amber-200">Forgot your password?</summary>
+            <p className="mt-2">Contact a site administrator privately. After verifying your identity, they can give you a temporary password. Sign in with it and choose a new password.</p>
+          </details>
         </form>
       </section>
     </main>

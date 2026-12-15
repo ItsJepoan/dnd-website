@@ -11,6 +11,11 @@ export const auth = betterAuth({
   baseURL: "http://localhost:5173",
 
   basePath: "/api/auth",
+  user: {
+    additionalFields: {
+      mustChangePassword: { type: "boolean", input: false, defaultValue: false },
+    },
+  },
 
   secret: "schema-generation-only-not-a-runtime-secret",
 
