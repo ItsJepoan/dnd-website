@@ -4,7 +4,8 @@
  */
 {
 	"vars": {
-		"BETTER_AUTH_URL": "https://dnd.itsjepoan.app"
+		"BETTER_AUTH_URL": "https://dnd.itsjepoan.app",
+		"APP_ENV": "production"
 	},
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "dnd-website",
