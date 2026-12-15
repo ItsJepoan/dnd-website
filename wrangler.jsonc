@@ -35,7 +35,7 @@
 			"migrations_dir": "database/players/migrations"
 		}
 	],
-	"workers_dev": true,
+	"workers_dev": false,
 	"preview_urls": false,
 
 	"routes": [

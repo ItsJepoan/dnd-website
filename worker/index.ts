@@ -6,6 +6,12 @@ import { z } from "zod";
 type AppEnv = { Bindings: Env; Variables: { user: AuthSession["user"] } };
 const app = new Hono<AppEnv>();
 
+app.use("/api/*", async (c, next) => {
+  await next();
+  c.header("Cache-Control", "private, no-store");
+  c.header("X-Content-Type-Options", "nosniff");
+});
+
 const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
   c.header("Cache-Control", "private, no-store");
   const session = await createAuth(c.env).api.getSession({
