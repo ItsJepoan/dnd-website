@@ -1,17 +1,18 @@
 import { useEffect, useState } from "react";
-import { Users, BookOpen, Shield } from "lucide-react";
+import { Users, BookOpen, Shield, CircleUserRound, ChevronDown, LogOut } from "lucide-react";
+import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import { authClient } from "./auth-client";
 import Login from "./Login";
 
 function App() {
-  const { data, isPending, error, refetch } = authClient.useSession();
-  const login = /^\/login\/?$/.test(window.location.pathname);
+  return <BrowserRouter><Layout /></BrowserRouter>;
+}
+
+type User = typeof authClient.$Infer.Session.user;
+
+function Account({ user }: { user: User }) {
   const [leaving, setLeaving] = useState(false);
   const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    if (login && data) window.location.replace("/");
-  }, [login, data]);
 
   async function signOut() {
     setLeaving(true);
@@ -27,34 +28,104 @@ function App() {
   }
 
   return (
+    <div className="relative">
+      <button className="account-trigger" popoverTarget="account" aria-label="Account menu">
+        <CircleUserRound size={20} />
+        <span className="hidden max-w-36 truncate sm:block">{user.name}</span>
+        <ChevronDown size={16} />
+      </button>
+      <div id="account" popover="auto">
+        <strong>{user.name}</strong>
+        <p className="text-sm text-zinc-400">{user.email}</p>
+        <p className="my-3 text-xs uppercase tracking-widest text-amber-300">
+          {user.role === "admin" ? "Administrator" : "Player"}
+        </p>
+        {failed && <p role="alert">Sign out failed. Try again.</p>}
+        <button className="flex w-full items-center gap-2 border-t border-zinc-700 pt-3 hover:text-amber-200"
+          disabled={leaving} onClick={signOut}>
+          <LogOut size={16} /> {leaving ? "Signing out…" : "Sign out"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Layout() {
+  const { data, isPending, error, refetch } = authClient.useSession();
+  const { pathname, search } = useLocation();
+  const user = data?.user;
+  const admin = user?.role === "admin";
+  const params = new URLSearchParams(search);
+  const destination = params.get("next") === "/admin" ? "/admin" : "/dashboard";
+  const login = pathname === "/login" || pathname === "/login/";
+
+  useEffect(() => {
+    if (!data) return;
+    const remaining = new Date(data.session.expiresAt).getTime() - Date.now();
+    const timer = window.setTimeout(() => refetch(), Math.max(0, remaining));
+    return () => clearTimeout(timer);
+  }, [data, refetch]);
+
+  function protectedPage(adminOnly = false) {
+    if (!user) {
+      const next = adminOnly ? "/admin" : "/dashboard";
+      return <Navigate replace to={"/login?next=" + next + (wasSignedIn ? "&expired=1" : "")} />;
+    }
+    if (adminOnly && !admin) return <Notice title="Access denied" message="This page requires an administrator account." />;
+    return (
+      <main className="mx-auto max-w-6xl px-5 py-14">
+        <p className="mb-3 text-xs uppercase tracking-[.22em] text-amber-400">D&D Character Creator</p>
+        <h1 className="border-b border-zinc-800 pb-6 font-serif text-4xl sm:text-5xl">
+          {adminOnly ? "Administration" : "Dashboard"}
+        </h1>
+      </main>
+    );
+  }
+
+  const [wasSignedIn, setWasSignedIn] = useState(false);
+  if (user && !wasSignedIn) setWasSignedIn(true);
+
+  return (
     <div className="min-h-dvh bg-zinc-950 text-zinc-100">
       <header className="border-b border-zinc-800">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-5 py-5">
-          <a href="/" className="flex items-center gap-2 font-serif text-lg sm:text-xl">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
+          <Link to="/" className="flex items-center gap-2 font-serif text-base sm:text-xl">
             <img src="/die.svg" width="32" height="32" alt="" />
             D&D Character Creator
-          </a>
-          {!login && !isPending && (
-            <div className="flex flex-wrap items-center gap-3 text-sm">
-              {failed && <span role="alert">Sign out failed. Try again.</span>}
-              {data ? <>
-                <span className="text-zinc-300">{data.user.name}</span>
-                <button className="action" disabled={leaving} onClick={signOut}>
-                  {leaving ? "Signing out…" : "Sign out"}
-                </button>
-              </> : <a className="action" href="/login">Sign in</a>}
-            </div>
-          )}
+          </Link>
+          {user ? <>
+            <nav aria-label="Main" className="order-last flex w-full gap-6 text-sm md:order-none md:mr-auto md:ml-8 md:w-auto">
+              <NavLink to="/dashboard">Dashboard</NavLink>
+              {admin && <NavLink to="/admin">Administration</NavLink>}
+            </nav>
+            <Account user={user} />
+          </> : !login && !isPending && <Link className="action" to="/login">Sign in</Link>}
         </div>
       </header>
-      {!login ? <Home /> : isPending || data ? (
-        <p role="status" className="p-12 text-center">Checking session…</p>
-      ) : error ? (
-        <div role="alert" className="p-12 text-center">
+      {isPending ? <p role="status" className="p-12 text-center">Checking session…</p>
+        : error ? <div role="alert" className="p-12 text-center">
           Couldn’t check your session. <button className="action" onClick={() => refetch()}>Retry</button>
-        </div>
-      ) : <Login />}
+        </div> : (
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/login" element={user ? <Navigate replace to={destination} />
+              : <Login destination={destination} expired={params.has("expired")} />} />
+            <Route path="/dashboard" element={protectedPage()} />
+            <Route path="/admin" element={protectedPage(true)} />
+            <Route path="*" element={<Notice title="Page not found" message="This address doesn’t match a page." />} />
+          </Routes>
+        )}
     </div>
+  );
+}
+
+function Notice({ title, message }: { title: string; message: string }) {
+  return (
+    <main className="mx-auto max-w-xl px-5 py-24 text-center">
+      <h1 className="font-serif text-4xl">{title}</h1>
+      <p className="my-6 text-zinc-400">{message}</p>
+      <Link to="/" className="action">Back home</Link>
+    </main>
   );
 }
 

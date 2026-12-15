@@ -50,3 +50,19 @@ button:disabled { cursor: wait; opacity: .7; }
 .field:focus-within { border-color: #f6ba59; box-shadow: 0 0 0 2px #f6ba5926; }
 .field input { flex: 1; min-width: 0; height: 3rem; color: white; outline: none; }
 .field input::-ms-reveal { display: none; }
+nav a { color: #cbc6c0; padding-block: .5rem; border-bottom: 2px solid transparent; }
+nav a:hover, nav a.active { color: #f6ba59; border-color: currentColor; }
+.account-trigger { display: flex; align-items: center; gap: .45rem; min-height: 42px; }
+#account {
+  position: fixed;
+  inset: 4rem max(1rem, (100vw - 70rem) / 2) auto auto;
+  margin: 0;
+  width: min(17rem, 90vw);
+  overflow-wrap: anywhere;
+  padding: 1.15rem;
+  background: #1d1b1e;
+  color: #fff;
+  border: 1px solid #484448;
+  border-radius: .75rem;
+  box-shadow: 0 16px 45px #0009;
+}

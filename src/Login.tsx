@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff, KeyRound, Mail } from "lucide-react";
 import { authClient } from "./auth-client";
 
-export default function Login() {
+export default function Login({ destination, expired }: { destination: string; expired: boolean }) {
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -19,7 +19,7 @@ export default function Login() {
         password: String(fields.get("password")),
       });
       if (!error) {
-        window.location.replace("/");
+        window.location.replace(destination);
         return;
       }
       if (error.status === 429) {
@@ -41,7 +41,9 @@ export default function Login() {
         <div className="vista" aria-hidden="true" />
         <form onSubmit={submit} aria-busy={busy} onInput={() => setMessage("")}>
           <h1 id="welcome" className="font-serif text-4xl text-amber-50">Welcome back</h1>
-          <p className="mt-2 mb-7 text-zinc-400">Sign in to continue your adventure.</p>
+          <p className="mt-2 mb-7 text-zinc-400">
+            {expired ? "Your session ended. Please sign in again." : "Sign in to continue your adventure."}
+          </p>
           <label htmlFor="email">Email address</label>
           <div className="field">
             <Mail size={18} />

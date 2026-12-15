@@ -1,7 +1,27 @@
-import { Hono } from "hono";
-import { createAuth } from "./auth/index.js";
+import { Hono, type MiddlewareHandler } from "hono";
+import { createAuth, type AuthSession } from "./auth/index.js";
 
-const app = new Hono<{ Bindings: Env }>();
+type AppEnv = { Bindings: Env; Variables: { user: AuthSession["user"] } };
+const app = new Hono<AppEnv>();
+
+const requireSession: MiddlewareHandler<AppEnv> = async (c, next) => {
+  c.header("Cache-Control", "private, no-store");
+  const session = await createAuth(c.env).api.getSession({
+    headers: c.req.raw.headers,
+  });
+  if (!session) return c.json({ error: "Authentication required" }, 401);
+  c.set("user", session.user);
+  await next();
+};
+
+const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (c.get("user").role !== "admin") {
+    return c.json({ error: "Administrator access required" }, 403);
+  }
+  await next();
+};
+
+app.use("/api/auth/admin/*", requireSession, requireAdmin);
 
 // Infrastructure health check
 app.get("/api/health", async (c) => {
@@ -40,25 +60,13 @@ app.on(["GET", "POST"], "/api/auth/*", (c) => {
 });
 
 // Authenticated user endpoint
-app.get("/api/me", async (c) => {
-  const auth = createAuth(c.env);
-
-  const session = await auth.api.getSession({
-    headers: c.req.raw.headers,
-  });
-
-  if (!session) {
-    return c.json(
-      { error: "Authentication required" },
-      401
-    );
-  }
-
+app.get("/api/me", requireSession, (c) => {
+  const user = c.get("user");
   return c.json({
-    id: session.user.id,
-    name: session.user.name,
-    email: session.user.email,
-    role: session.user.role,
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
   });
 });
 
