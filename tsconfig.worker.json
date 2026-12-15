@@ -4,5 +4,5 @@
     "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.worker.tsbuildinfo",
     "types": ["./worker-configuration.d.ts"]
   },
-  "include": ["worker", "database/players/*.ts", "auth.schema.config.ts"]
+  "include": ["worker", "database/players/*.ts", "database/content/*.ts", "auth.schema.config.ts"]
 }

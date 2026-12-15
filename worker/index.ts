@@ -2,6 +2,13 @@ import { Hono, type MiddlewareHandler } from "hono";
 import { createAuth, type AuthSession } from "./auth/index.js";
 import { adminActions } from "./auth/actions.js";
 import { z } from "zod";
+import {
+  catalog,
+  characterInput,
+  creationStatements,
+  readCharacter,
+} from "./characters.js";
+import { resolveCharacter } from "../shared/compendium.js";
 
 type AppEnv = { Bindings: Env; Variables: { user: AuthSession["user"] } };
 const app = new Hono<AppEnv>();
@@ -34,22 +41,29 @@ const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
 
 // Return only the fields displayed in the dashboard. Treat search text literally.
 app.get("/api/admin/accounts", requireSession, requireAdmin, async (c) => {
-  const parsed = z.object({
-    field: z.enum(["name", "email"]),
-    query: z.string().max(254),
-    page: z.coerce.number().int().min(0).max(1000000),
-  }).safeParse(c.req.query());
+  const parsed = z
+    .object({
+      field: z.enum(["name", "email"]),
+      query: z.string().max(254),
+      page: z.coerce.number().int().min(0).max(1000000),
+    })
+    .safeParse(c.req.query());
   if (!parsed.success) return c.json({ error: "Invalid search" }, 400);
   const { field, query, page } = parsed.data;
   const db = c.env.dnd_players;
   const where = " WHERE instr(lower(" + field + "), lower(?)) > 0";
   const [rows, count] = await db.batch<Record<string, unknown>>([
-    db.prepare("SELECT id, name, email, role, banned FROM user" + where +
-      " ORDER BY email LIMIT 10 OFFSET ?").bind(query, page * 10),
+    db
+      .prepare(
+        "SELECT id, name, email, role, banned FROM user" +
+          where +
+          " ORDER BY email LIMIT 10 OFFSET ?",
+      )
+      .bind(query, page * 10),
     db.prepare("SELECT count(*) AS total FROM user" + where).bind(query),
   ]);
   return c.json({
-    users: rows.results.map(row => ({ ...row, banned: Boolean(row.banned) })),
+    users: rows.results.map((row) => ({ ...row, banned: Boolean(row.banned) })),
     total: count.results[0].total,
   });
 });
@@ -58,16 +72,75 @@ app.use("/api/auth/admin/*", requireSession, requireAdmin, async (c, next) => {
   const action = c.req.path.slice("/api/auth/admin/".length);
   if (c.req.method === "GET" && action === "list-users") return next();
   const schema = adminActions.get(action);
-  if (!schema || c.req.method !== "POST") return c.json({ error: "Action unavailable" }, 403);
+  if (!schema || c.req.method !== "POST")
+    return c.json({ error: "Action unavailable" }, 403);
   if (c.req.header("content-type")?.split(";")[0] !== "application/json") {
     return c.json({ error: "Expected JSON" }, 415);
   }
-  const parsed = schema.safeParse(await c.req.raw.clone().json().catch(() => null));
+  const parsed = schema.safeParse(
+    await c.req.raw
+      .clone()
+      .json()
+      .catch(() => null),
+  );
   if (!parsed.success) return c.json({ error: "Invalid account details" }, 400);
   if (parsed.data.userId === c.get("user").id) {
     return c.json({ error: "You cannot administer your own account" }, 403);
   }
   return next();
+});
+
+app.get("/api/compendium", requireSession, async (c) =>
+  c.json(await catalog(c.env.dnd_content)),
+);
+
+app.get("/api/characters", requireSession, async (c) => {
+  const rows = await c.env.dnd_players
+    .prepare(
+      `SELECT id,name,level FROM character
+    WHERE user_id=? AND creation_status='completed' ORDER BY created_at DESC`,
+    )
+    .bind(c.get("user").id)
+    .all();
+  return c.json(rows.results);
+});
+
+app.get("/api/characters/:id", requireSession, async (c) => {
+  const content = await catalog(c.env.dnd_content);
+  const data = await readCharacter(
+    c.env.dnd_players,
+    c.get("user").id,
+    c.req.param("id"),
+    content,
+  );
+  return data ? c.json(data) : c.json({ error: "Character not found" }, 404);
+});
+
+app.post("/api/characters", requireSession, async (c) => {
+  if (
+    c.req.header("origin") !== new URL(c.env.BETTER_AUTH_URL).origin ||
+    c.req.header("content-type")?.split(";")[0] !== "application/json"
+  )
+    return c.json({ error: "Invalid origin or content type" }, 403);
+  const input = characterInput.safeParse(await c.req.json().catch(() => null));
+  if (!input.success)
+    return c.json({ error: "Check the name and character selections." }, 400);
+  const content = await catalog(c.env.dnd_content);
+  let sheet;
+  try {
+    sheet = resolveCharacter(content, input.data);
+  } catch {
+    return c.json(
+      { error: "These choices are incompatible with this build." },
+      400,
+    );
+  }
+  const id = crypto.randomUUID();
+  const db = c.env.dnd_players;
+  await db.batch(
+    creationStatements(db, c.get("user").id, id, input.data, sheet),
+  );
+  return c.json({ id }, 201);
 });
 
 // Infrastructure health check
@@ -77,9 +150,7 @@ app.get("/api/health", async (c) => {
     c.env.dnd_players.prepare("SELECT 1").first(),
   ]);
 
-  const healthy = results.every(
-    (result) => result.status === "fulfilled"
-  );
+  const healthy = results.every((result) => result.status === "fulfilled");
 
   return c.json(
     {
@@ -87,31 +158,43 @@ app.get("/api/health", async (c) => {
       application: "D&D Character Creator",
       version: "0.2.0",
     },
-    healthy ? 200 : 503
+    healthy ? 200 : 503,
   );
 });
 
 // Block public registration
 app.all("/api/auth/sign-up/*", (c) => {
-  return c.json(
-    { error: "Public registration is disabled" },
-    403
-  );
+  return c.json({ error: "Public registration is disabled" }, 403);
 });
 
 // Only a successful current-password check may clear the temporary credential flag.
 app.post("/api/auth/change-password", async (c) => {
-  const body = await c.req.raw.clone().json<Record<string, unknown>>().catch(() => null);
-  if (body?.revokeOtherSessions !== true || body.currentPassword === body.newPassword) {
-    return c.json({ code: "NEW_PASSWORD_REQUIRED", message: "Choose a different password." }, 400);
+  const body = await c.req.raw
+    .clone()
+    .json<Record<string, unknown>>()
+    .catch(() => null);
+  if (
+    body?.revokeOtherSessions !== true ||
+    body.currentPassword === body.newPassword
+  ) {
+    return c.json(
+      {
+        code: "NEW_PASSWORD_REQUIRED",
+        message: "Choose a different password.",
+      },
+      400,
+    );
   }
   const response = await createAuth(c.env).handler(c.req.raw);
   if (!response.ok) return response;
   const { token } = await response.clone().json<{ token: string }>();
   // A concurrent reset revokes this new session, so it cannot clear a later reset.
-  await c.env.dnd_players.prepare(
-    "UPDATE user SET must_change_password = 0 WHERE id = (SELECT user_id FROM session WHERE token = ?)"
-  ).bind(token).run();
+  await c.env.dnd_players
+    .prepare(
+      "UPDATE user SET must_change_password = 0 WHERE id = (SELECT user_id FROM session WHERE token = ?)",
+    )
+    .bind(token)
+    .run();
   return response;
 });
 
@@ -135,10 +218,7 @@ app.get("/api/me", requireSession, (c) => {
 
 // API fallback
 app.notFound((c) => {
-  return c.json(
-    { error: "Not found" },
-    404
-  );
+  return c.json({ error: "Not found" }, 404);
 });
 
 export default app;

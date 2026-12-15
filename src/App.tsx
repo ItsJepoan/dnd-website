@@ -5,6 +5,7 @@ import { authClient } from "./auth-client";
 import Login from "./Login";
 import Administration from "./Administration";
 import Settings from "./Settings";
+import Library from "./Library";
 
 function App() {
   return <BrowserRouter><Layout /></BrowserRouter>;
@@ -61,7 +62,8 @@ function Layout() {
   const admin = user?.role === "admin";
   const params = new URLSearchParams(search);
   const next = params.get("next");
-  const destination = next === "/admin" || next === "/settings" ? next : "/dashboard";
+  const destination = next === "/admin" || next === "/settings" || next?.startsWith("/dashboard?")
+    ? next : "/dashboard";
   const login = pathname === "/login" || pathname === "/login/";
 
   useEffect(() => {
@@ -73,20 +75,14 @@ function Layout() {
 
   function protectedPage(path: "/dashboard" | "/admin" | "/settings") {
     if (!user) {
-      return <Navigate replace to={"/login?next=" + path + (wasSignedIn ? "&expired=1" : "")} />;
+      const target = path === "/dashboard" && search ? encodeURIComponent(path + search) : path;
+      return <Navigate replace to={"/login?next=" + target + (wasSignedIn ? "&expired=1" : "")} />;
     }
     if (path === "/settings" && data) return <Settings key={user.id} session={data} />;
     const adminOnly = path === "/admin";
     if (adminOnly && !admin) return <Notice title="Access denied" message="This page requires an administrator account." />;
     if (adminOnly) return <Administration currentId={user.id} />;
-    return (
-      <main className="mx-auto max-w-6xl px-5 py-14">
-        <p className="mb-3 text-xs uppercase tracking-[.22em] text-amber-400">D&D Character Creator</p>
-        <h1 className="border-b border-zinc-800 pb-6 font-serif text-4xl sm:text-5xl">
-          Dashboard
-        </h1>
-      </main>
-    );
+    return <Library key={user.id} />;
   }
 
   const [wasSignedIn, setWasSignedIn] = useState(false);
@@ -157,16 +153,19 @@ function Home() {
       title: "Characters",
       description: "Create and manage your D&D characters.",
       icon: Users,
+      to: "/dashboard",
     },
     {
       title: "Compendium",
-      description: "Explore spells, classes, items and rules.",
+      description: "Browse the 2024 rules for a Dwarf Champion.",
       icon: BookOpen,
+      to: "/dashboard?view=compendium",
     },
     {
       title: "Administration",
       description: "Manage users and website content.",
       icon: Shield,
+      to: "/admin",
     },
   ];
 
@@ -186,8 +185,8 @@ function Home() {
         </p>
 
         <div className="grid gap-6 md:grid-cols-3">
-          {features.map(({ title, description, icon: Icon }) => (
-            <div
+          {features.map(({ title, description, icon: Icon, to }) => (
+            <Link to={to}
               key={title}
               className="rounded-xl border border-zinc-800 bg-zinc-900 p-6"
             >
@@ -196,10 +195,10 @@ function Home() {
                 {title}
               </h2>
               <p className="text-zinc-400">{description}</p>
-              <p className="mt-6 text-sm text-zinc-500">
-                Coming soon
+              <p className="mt-6 text-sm text-amber-300">
+                Open →
               </p>
-            </div>
+            </Link>
           ))}
         </div>
 

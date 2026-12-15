@@ -117,3 +117,37 @@ nav a:hover, nav a.active { color: #f6ba59; border-color: currentColor; }
   border-radius: .45rem;
 }
 .settings-card button:not(.action):hover { text-decoration: underline; }
+.library { overflow-wrap: anywhere; }
+.library h1,.library h2 { font-family: Georgia, serif; color: #fff3dc; line-height: 1.2; }
+.library h1 { margin: .4rem 0 1.5rem; font-size: clamp(2.2rem,6vw,3.8rem); }
+.library h2 { font-size: 1.55rem; margin-bottom: .6rem; }
+.library p { color: #bbb8bf; margin: .4rem 0; }
+.library small { color: #edbc77; letter-spacing: .13em; text-transform: uppercase; }
+.library .folio,.library .stat {
+  border-radius: .8rem;
+  padding: clamp(1rem, 3vw, 1.6rem);
+  background: linear-gradient(125deg,#201e22,#161519);
+  border: 1px solid #39343a;
+  min-width: 0;
+}
+.library .stat { text-align:center; padding: 1rem .25rem; }
+.library .stat strong { display:block; font: 2rem Georgia,serif; }
+.library .stat p { font-size:.8rem; }
+.library a:not(.action):hover,.library summary:hover,.library footer a { color: #fac979; }
+.library a.folio:hover { border-color:#fac979; }
+.library details { min-width:0; }
+.library details:not(.folio) { margin-top:.7rem; border-top: 1px solid #39343a; }
+.library summary { cursor:pointer; padding:.55rem 0; }
+.library label { display:grid; gap:.35rem; min-width:0; }
+.library input,.library select {
+  max-width:100%;
+  min-width:0;
+  background:#100f11;
+  border:1px solid #484448;
+  border-radius:.45rem;
+  padding:.65rem;
+  color:#fafafa;
+}
+.library th,.library td { padding:.55rem; text-align:left; border-bottom:1px solid #39343a; }
+.library th { color:#edbc77; }
+.library td:last-child { min-width:15rem; }

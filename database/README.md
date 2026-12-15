@@ -8,25 +8,43 @@ npm.cmd run db:structure
 Start-Process .\tmp\database-structure.html
 ```
 
-The first command applies pending migrations to local `dnd_players`. The second reads
+The first command applies pending migrations to local `dnd_content` and `dnd_players`. The second reads
 schema metadata from both local Wrangler D1 bindings and regenerates an offline
 report. Re-run it after schema changes. The report excludes application rows and
 internal SQLite, Cloudflare and migration tables.
 
 Start at `character`. Follow **Referenced by** to child tables, or click a foreign
 key to visit its parent. Expand a table's SQL to inspect constraints, indexes and
-triggers. Shared content references are IDs that require Worker validation when
-the content catalog is implemented.
+triggers. Shared references use edition-qualified IDs checked by the Worker.
 
 ## Schema sources
 
 - [Authentication](players/schema.ts) contains the existing Better Auth tables.
 - [Characters](players/characters.ts) contains the single-class character model.
+- [Compendium](content/schema.ts) stores entries, grants, choices, levels and kits.
 - [Migrations](players/migrations) include SQL triggers alongside Drizzle tables.
 
 Create a draft before adding the six original scores. Completing the draft
-locks the scores and generation method. Current modifiers, bonuses and passive
-values are derived by the future rules layer. Image rows hold storage metadata.
-The upload path, shared catalog and ability improvement model are still pending.
+locks the scores and generation method. Image rows hold metadata only.
+
+## 2024 Champion build
+
+Run `npm run dev`, sign in locally and open Dashboard. The builder starts at
+level 4 with Dwarf, Soldier, Fighter, Champion and Alert. Swap the standard
+array, choose Soldier increases and select training, languages and equipment.
+The level 1–20 reference is available in the Compendium. Level-up and general
+feat selection are outside this builder.
+
+The [resolver](../shared/compendium.ts) combines grants with player choices.
+The Worker validates choices and writes a single D1 batch, including starting
+gear, currency and health. These are mutable snapshots. Reading a sheet never
+reissues a kit. Automatic traits, proficiencies, saves, effective abilities,
+AC and maximum HP are resolved from content on read. The original Brann
+fixture is supported without rewriting its rows. The sheet uses fixed HP gains.
+
+Content is adapted and summarized from the System Reference Document 5.2.1
+by Wizards of the Coast LLC, available at https://www.dndbeyond.com/srd under
+the Creative Commons Attribution 4.0 International License at
+https://creativecommons.org/licenses/by/4.0/.
 
 Run `node --test` for the in-memory migration and constraint tests.
