@@ -1,0 +1,21 @@
+.gear-actions,.gear-actions button,.gear-list li,.custom-gear{display:flex;align-items:center;gap:.7rem}
+.gear-actions{flex-wrap:wrap;margin:1.6rem 0}
+.gear-actions button:disabled{color:#bab1aa;border:1px dashed #655444;padding:.72rem 1rem;border-radius:.5rem;cursor:default}
+.gear-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.5rem;margin:.75rem 0}
+.gear-list li,.custom-gear{background:linear-gradient(125deg,#282225,#181619);border:1px solid #493c36;border-radius:.6rem;padding:.85rem 1rem;color:#f1e8dd}
+.gear-list svg,.custom-gear svg{color:#e2af6c;flex-shrink:0}
+.custom-gear{margin-bottom:.55rem}
+.custom-gear div{flex:1;min-width:0}
+.custom-gear img{width:clamp(3rem,12vw,5rem);aspect-ratio:1;border-radius:.5rem}
+.custom-gear strong{display:block;color:#ffedc9;font:600 1.24rem Georgia,serif}
+.custom-gear p{white-space:pre-wrap;margin-top:.3rem}
+.custom-gear button{padding:.35rem}
+.equipment section>button,.equipment p button,.item-editor button{color:#efbc78}
+.equipment section>p{color:#c7beb5;margin:.8rem 0}
+.item-editor label{display:block;margin-bottom:1rem;color:#f5d399}
+.item-editor input,.item-editor textarea{display:block;margin-top:.35rem;background:#100f11;color:#f3e8de;border:1px solid #675338;border-radius:.5rem;padding:.65rem;width:100%}
+.item-editor input::file-selector-button{margin-right:.6rem;color:#efbc78;cursor:pointer}
+.item-editor img{border-radius:.55rem;margin-bottom:.8rem}
+.equipment .choice-set{margin:.5rem 0 1rem}
+.equipment .origin-cards button{min-width:0}
+.equipment .origin-cards button strong{font-weight:500;line-height:1.55}

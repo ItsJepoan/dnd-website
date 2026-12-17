@@ -1,3 +1,4 @@
+import {builderInput,readSheet,sheetStatements} from "./builder.js";
 import { Hono, type MiddlewareHandler } from "hono";
 import { createAuth, type AuthSession } from "./auth/index.js";
 import { adminActions } from "./auth/actions.js";
@@ -94,11 +95,65 @@ app.get("/api/compendium", requireSession, async (c) =>
   c.json(await catalog(c.env.dnd_content)),
 );
 
+// Keep the reading index independent of the smaller character rules payload.
+app.get("/api/reference", requireSession, async (c) => {
+  const {results}=await c.env.dnd_content.prepare(`
+    SELECT a.id, a.edition, a.section, a.name, a.source, a.topic, a.page, s.title,
+      json_extract(a.detail,'$.facts.Parent') AS parent,
+      json_extract(a.detail,'$.facts.School') AS school,
+      json_extract(a.detail,'$.facts.Classes') AS classes,
+      CASE WHEN a.section='Spells' THEN json_extract(a.detail,'$.facts.Ritual')='Yes' END AS ritual,
+      CASE WHEN a.section='Spells' AND a.topic='Cantrips' THEN a.detail LIKE '%spell attack%' END AS spellAttack,
+      CASE WHEN a.section='Spells' THEN json_extract(a.detail,'$.facts.Casting') LIKE '1 action%' END AS actionCast,
+      CASE WHEN a.section='Feats' THEN json_extract(a.detail,'$.facts') END AS featFacts,
+      CASE WHEN a.section='Species' AND a.edition=2024 THEN (
+        SELECT json_group_array(json_extract(line.value,'$[0]'))
+        FROM json_each(a.detail,'$.tables') AS grid, json_each(grid.value) AS line
+        WHERE json_extract(grid.value,'$[0][0]') IN ('Lineage','Legacy') AND line.key>0
+      ) END AS lineages
+    FROM article a JOIN reference_source s ON a.source=s.code
+    ORDER BY a.name COLLATE NOCASE, a.source`).all();
+  return c.json(results);
+});
+
+app.get("/api/reference/:id", requireSession, async (c) => {
+  const row=await c.env.dnd_content.prepare(`
+    SELECT a.summary, a.detail, s.url
+    FROM article a JOIN reference_source s ON a.source=s.code WHERE a.id=?`)
+    .bind(c.req.param("id")).first<{summary:string;detail:string;url:string}>();
+  return row ? c.json({summary:row.summary, url:row.url, ...JSON.parse(row.detail)})
+    : c.json({error:"Reference entry not found"},404);
+});
+
+app.get("/api/builds/:id",requireSession,async c=>{
+  const data=await readSheet(c.env.dnd_players,c.get("user").id,c.req.param("id"));
+  return data?c.json(data):c.json({error:"Character not found"},404);
+});
+
+app.put("/api/builds/:id",requireSession,async c=>{
+  const id=c.req.param("id");
+  if(c.req.header("origin")!==new URL(c.env.BETTER_AUTH_URL).origin||
+     c.req.header("content-type")?.split(";")[0]!=="application/json")
+    return c.json({error:"Invalid origin or content type"},403);
+  if(!z.uuid().safeParse(id).success)return c.json({error:"Invalid character id"},400);
+  const bytes=await c.req.arrayBuffer();
+  if(bytes.byteLength>8000000)return c.json({error:"Remove some images to save this character."},413);
+  let body:unknown;
+  try{body=JSON.parse(new TextDecoder().decode(bytes))}catch{return c.json({error:"Invalid sheet"},400)}
+  const input=builderInput.safeParse(body);
+  if(!input.success)return c.json({error:"Check the character name and selections."},400);
+  const db=c.env.dnd_players;
+  await db.batch(sheetStatements(db,c.get("user").id,id,input.data));
+  return c.json({id});
+});
+
 app.get("/api/characters", requireSession, async (c) => {
   const rows = await c.env.dnd_players
     .prepare(
-      `SELECT id,name,level FROM character
-    WHERE user_id=? AND creation_status='completed' ORDER BY created_at DESC`,
+      `SELECT id,name,level,builder FROM (
+       SELECT id,name,level,0 AS builder,created_at FROM character WHERE user_id=?1 AND creation_status='completed'
+       UNION ALL SELECT id,name,level,1,created_at FROM builder_sheet WHERE user_id=?1
+     ) ORDER BY created_at DESC`,
     )
     .bind(c.get("user").id)
     .all();

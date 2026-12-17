@@ -1,0 +1,18 @@
+import {useEffect,useRef,type ReactNode} from "react";
+import {X} from "lucide-react";
+
+export function Overlay({title, close, children, action}:{
+  title:string; close:()=>void; children:ReactNode; action?:ReactNode
+}) {
+  const ref=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{
+    const dialog=ref.current!;
+    dialog.showModal();
+    return ()=>dialog.close();
+  },[]);
+  return <dialog ref={ref} className="creator-dialog" aria-label={title} onCancel={close}>
+    <header><h2>{title}</h2><button aria-label="Close" onClick={close}><X/></button></header>
+    <div className="creator-scroll">{children}</div>
+    <footer><button onClick={close}>Cancel</button>{action}</footer>
+  </dialog>
+}

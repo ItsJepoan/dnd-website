@@ -1,0 +1,38 @@
+import {z} from "zod";
+
+const picks=z.record(z.string(),z.string());
+const origin=z.object({id:z.string(),lineage:z.string().optional(),picks});
+const edition=z.union([z.literal(2014),z.literal(2024)]);
+const assignment=z.object({base:z.record(z.string(),z.number()),rolls:z.array(z.array(z.number())).optional(),assigned:picks.optional()});
+const image=z.string().refine(s=>!s||s.startsWith("data:image/"));
+export const builderInput=z.object({
+ name:z.string().trim().min(1).max(80),image:z.string(),classId:z.string().min(1),
+ training:z.object({level:z.int().min(1).max(20),picks,specialization:origin.optional()}),
+ rules:z.object({edition:z.union([edition,z.literal("mixed")]),noUA:z.boolean()}),
+ origin:origin.optional(),background:origin.optional(),
+ scores:assignment.extend({method:z.enum(["Standard array","Point buy","Flexible point buy","Manual","Rolled (4d6)","Rolled (d20)"]),saved:z.record(z.string(),assignment).optional()}).optional(),
+ health:z.object({classId:z.string(),method:z.enum(["Rolled","Fixed"]),rolls:z.record(z.string(),z.int().min(1).max(12))}).optional(),
+ inventory:z.object({classId:z.string().optional(),armor:z.string().optional(),shield:z.string().optional(),picks,items:z.array(z.object({id:z.string(),name:z.string(),type:z.string(),description:z.string(),image}))}).optional(),
+ profile:z.object({fields:picks,pictures:z.array(z.object({id:z.string(),src:image,caption:z.string()}))}).optional(),
+ magic:z.object({edition:edition.optional(),books:z.record(z.string(),z.object({settings:picks,spells:z.record(z.string(),z.array(z.string()))})).optional()}).optional()
+});
+
+// Keep individual rows below D1's row limit even with multiple reference images.
+export function sheetStatements(db:D1Database,user:string,id:string,value:z.infer<typeof builderInput>){
+ const bytes=new TextEncoder().encode(JSON.stringify(value));
+ const statements=[
+   db.prepare(`INSERT INTO builder_sheet(user_id,id,name,level,created_at) VALUES(?,?,?,?,?)
+     ON CONFLICT(user_id,id) DO UPDATE SET name=excluded.name,level=excluded.level`).bind(user,id,value.name,value.training.level,Date.now()),
+   db.prepare("DELETE FROM builder_part WHERE user_id=? AND id=?").bind(user,id)
+ ];
+ for(let i=0;i<bytes.length;i+=512000){
+   statements.push(db.prepare("INSERT INTO builder_part VALUES(?,?,?,?)").bind(user,id,i,bytes.slice(i,i+512000).buffer));
+ }
+ return statements;
+}
+export async function readSheet(db:D1Database,user:string,id:string){
+ const parts=await db.prepare("SELECT payload FROM builder_part WHERE user_id=? AND id=? ORDER BY part").bind(user,id).all<{payload:number[]}>();
+ if(!parts.results.length)return null;
+ const decoder=new TextDecoder();
+ return JSON.parse(parts.results.map(({payload})=>decoder.decode(new Uint8Array(payload),{stream:true})).join("")+decoder.decode());
+}

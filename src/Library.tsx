@@ -1,3 +1,6 @@
+import {useResource} from "./useResource";
+import Creator,{type Draft} from "./Creator";
+import Compendium from "./Compendium";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { BookOpen, Plus, Shield } from "lucide-react";
@@ -17,7 +20,7 @@ type Saved = {
   sheet: ReturnType<typeof resolveCharacter>;
   state: State;
 };
-type Summary = { id: string; name: string; level: number };
+type Summary = { builder?:number; id: string; name: string; level: number };
 const signed = (n: number) => (n >= 0 ? "+" + n : String(n));
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -31,7 +34,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return response.json();
 }
 
-function Rules({ c }: { c: Catalog }) {
+function BuilderRules({ c }: { c: Catalog }) {
   const [query, search] = useState("");
   const [kind, filter] = useState("");
   const entries = Object.values(c.entries);
@@ -44,7 +47,7 @@ function Rules({ c }: { c: Catalog }) {
   );
   return (
     <>
-      <h1>Compendium</h1>
+      <Link to="?view=compendium">← Compendium</Link><h1>Champion builder rules</h1>
       <details className="folio">
         <summary>Fighter & Champion · Levels 1–20</summary>
         <div className="overflow-auto">
@@ -523,7 +526,23 @@ function Create({ c, done }: { c: Catalog; done: (id: string) => void }) {
   );
 }
 
-export default function Library() {
+export default function Library({user}: {user: {id:string; name:string}}) {
+  const [params] = useSearchParams();
+  const sheet=params.get("sheet");
+  if(sheet)return <SavedBuilder key={sheet} sheet={sheet} user={user}/>;
+  if (params.get("view") === "compendium") return <Compendium />;
+  if (params.get("view") === "new") return <Creator user={user} />;
+  return <CharacterLibrary />;
+}
+
+function SavedBuilder({sheet,user}:{sheet:string;user:{id:string;name:string}}){
+  const [params]=useSearchParams();
+  const editing=params.get("view")==="edit";
+  const saved=useResource<Draft>("/api/builds/"+encodeURIComponent(sheet));
+  return saved.data?<Creator key={editing?"edit":"sheet"} readOnly={!editing} user={user} initial={saved.data} sheet={sheet}/>:<main className="creator"><Link to="/dashboard">← My characters</Link><p>{saved.failed?"Could not open this character.":"Loading character…"}</p></main>;
+}
+
+function CharacterLibrary() {
   const [params, go] = useSearchParams();
   const view = params.get("view"),
     id = params.get("character");
@@ -564,7 +583,7 @@ export default function Library() {
         </Link>
         <Link className="action ml-auto" to="?view=new">
           <Plus size={17} />
-          New character
+          Create Character
         </Link>
       </div>
       {error ? (
@@ -577,26 +596,21 @@ export default function Library() {
         ) : (
           <p role="status">Loading character…</p>
         )
-      ) : view === "compendium" ? (
-        <Rules c={c} />
-      ) : view === "new" ? (
+      ) : view === "builder-rules" ? (
+        <BuilderRules c={c} />
+      ) : view === "champion" ? (
         <Create c={c} done={(character) => go({ character })} />
       ) : (
         <>
-          <small>2024 · Character collection</small>
+          <small>Character collection</small>
           <h1>My characters</h1>
-          {!list.length && (
-            <p>
-              Create your first level 4 Dwarf Champion with the Soldier
-              background and Alert feat.
-            </p>
-          )}
+          <Link to="?view=champion">Level 4 Champion builder →</Link>
           <div className="grid gap-4 sm:grid-cols-2">
             {list.map((ch) => (
               <Link
                 className="folio"
                 key={ch.id}
-                to={"?character=" + encodeURIComponent(ch.id)}
+                to={(ch.builder?"?sheet=":"?character=") + encodeURIComponent(ch.id)}
               >
                 <Shield size={23} className="mb-4 text-amber-300" />
                 <small>Level {ch.level}</small>

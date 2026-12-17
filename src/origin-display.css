@@ -1,0 +1,51 @@
+.origin-heading{display:flex;gap:1.2rem;align-items:flex-start;margin-bottom:1rem}
+.origin-heading>:first-child{min-width:0;flex:1}
+.race-art{position:relative;width:clamp(7rem,20vw,10rem);aspect-ratio:4/5;display:grid;place-items:center;overflow:hidden;border:1px solid #866039;border-radius:4rem 4rem .6rem .6rem;background:linear-gradient(#19131b55,#251c2199),url(/pass.svg) center/cover;color:#ffdd91}
+.race-art::after{content:"";position:absolute;inset:5px;border:1px solid #edc17e77;border-radius:inherit}
+.race-art img{width:100%;height:100%;object-fit:cover}
+.creator-dialog .race-art{width:6rem}
+.origin-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:.6rem}
+.origin-cards button{display:flex;align-items:center;text-align:left;gap:.8rem;border:1px solid #484041;border-radius:.6rem;padding:.85rem;background:linear-gradient(115deg,#242125,#141316);color:#fff2da}
+.origin-cards button:hover{border-color:#b9915b}
+.origin-cards button[aria-pressed=true]{border-color:#efb864;background:linear-gradient(115deg,#3b2b1d,#211b18);box-shadow:inset 3px 0 #f6ba59}
+.option-copy{flex:1;min-width:0;line-height:1.45}
+.option-copy>span{display:block;color:#cbc3ba;font-size:.86rem;margin-top:.18rem}
+.scale{width:1.55rem;height:1.75rem;background-image:linear-gradient(135deg,#fff7,transparent 45%,#0005);border:1px solid #ffffff50;box-shadow:inset 0 0 0 3px #0002;border-radius:55% 55% 55% 12%;transform:rotate(-45deg)}
+.choice-mark{width:1.18rem;height:1.18rem;border:1px solid #837668;display:grid;place-items:center;border-radius:50%}
+[aria-pressed=true] .choice-mark{background:#ffcb77;color:#241708;border-color:#ffc063}
+.origin-grid{container-type:inline-size;border-radius:.55rem;border:1px solid #514333;background:#141315;overflow:hidden;margin:.6rem 0;color:#e5ded4}
+.origin-grid table{width:100%;border-collapse:collapse;font-size:.91rem;line-height:1.55;text-align:left}
+.origin-grid thead{color:#f2c989;background:#31271f}
+.origin-grid :is(th,td){padding:.78rem .9rem;vertical-align:top;white-space:pre-line;overflow-wrap:anywhere;text-align:left}
+.origin-grid tbody th{color:#f2cd96;font-weight:600;min-width:4rem}
+.origin-grid tbody tr{border-top:1px solid #393333}
+.origin-grid tbody tr:nth-child(even){background:#1e1b1e}
+.origin-grid tbody tr.marked{background:#43301b;box-shadow:inset 3px 0 #f3bb64}
+.origin-grid td strong{font:600 1.06rem Georgia,serif;color:#ffda9d}
+.origin-grid td em{display:inline-block;font:500 .72rem system-ui;letter-spacing:.03em;padding:.14rem .5rem;border-radius:1rem;border:1px solid #72563a;color:#f8cc88;margin:0 0 .35rem .65rem}
+.die-face{display:grid;place-items:center;width:1.9rem;height:1.9rem;background:#30271e;border:1px solid #75542d;border-radius:.4rem;font-variant-numeric:tabular-nums}
+.marked .die-face{background:#f6ba59;color:#21160b}
+.origin-roll{display:flex;gap:.8rem;align-items:center;justify-content:space-between;padding:.75rem;color:#cfc4b6;font-size:.84rem}
+.origin-roll button{display:flex;gap:.45rem;align-items:center;flex-shrink:0;padding:.48rem .7rem;border:1px solid #745433;color:#ffcf80;border-radius:.45rem}
+.origin-roll button:hover{background:#382a1b}
+@container(max-width:32rem){
+ .origin-grid .wide thead{display:none}
+ .origin-grid .wide :is(tr,th,td){display:block}
+ .origin-grid .wide td:before{content:attr(data-label);display:block;color:#baa68c;font-size:.75rem;text-transform:uppercase;letter-spacing:.08em}
+ .origin-grid .wide td{padding-top:0}
+ .origin-grid :is(th,td){padding:.65rem}
+ .origin-grid tbody th{min-width:3rem}
+}
+@media(max-width:500px){
+ .origin-heading{gap:.65rem}
+ .origin-heading .race-art{width:4.7rem}
+ .origin-heading .class-bar{gap:.4rem}
+ .origin-heading h1{font-size:1.55rem}
+}
+
+.origin-filter{width:100%;margin-bottom:.8rem;border:1px solid #625344;border-radius:.5rem;padding:.7rem 1rem;background:#141316;color:#fff2da}
+.origin-cards.searchable{max-height:23rem;overflow:auto;align-content:start;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));padding:.25rem;scrollbar-color:#956938 #191719}
+.origin-cards.searchable button{padding:.65rem}
+.origin-cards button:disabled{opacity:.55;cursor:default}
+.origin-cards button:focus-visible,.origin-filter:focus-visible{outline:2px solid #efb864;outline-offset:2px}
+.option-copy{overflow-wrap:anywhere;white-space:normal}

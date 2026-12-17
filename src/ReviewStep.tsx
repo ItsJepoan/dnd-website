@@ -1,0 +1,115 @@
+import type {ReactNode} from "react";
+import type {Row} from "./Compendium";
+import type {Rules,Feature} from "./classRules";
+import {hasSpells,spellPlan,type SpellContext,type SpellPicks,type SpellSource} from "./spellRules";
+import {totals,type Scores} from "./abilityRules";
+import {checks,defense,gearSources,healthPlan,signed,type Health} from "./characterStats";
+import type {Inventory} from "./equipment";
+import {ProfileSummary,type Profile} from "./AppearanceStep";
+import SkillStats from "./SkillStats";
+
+import {OriginTable} from "./OriginDisplay";
+import {FeatureText} from "./ClassInfo";
+
+function Facts({entries}:{entries:Record<string,string>}){
+  return <div className="trait-lines">{Object.entries(entries).filter(([,v])=>v).map(([key,v])=><div key={key}><strong>{key}</strong><span>{v}</span></div>)}</div>
+}
+function Source({source}:{source:SpellSource}){
+  const {row,data}=source;
+  return <><h3>{row.name} · {row.title} · {row.edition}</h3>
+    <Facts entries={data.facts}/>
+    {data.blocks.map(([h,b],i)=><details key={i}><summary>{h}</summary><div className="class-body">
+      {data.tables?.[i]?<OriginTable title={h} grid={data.tables[i]}/>:<FeatureText text={b}/>}
+    </div></details>)}</>
+}
+function Features({features,picks}:{features:(Feature&{table?:string[][]})[];picks:Record<string,string>}){
+  return <>{features.map((f,i)=><div key={i}>
+    <details><summary>Level {f.level} · {f.name}</summary><div className="class-body">
+      {f.table?<OriginTable title={f.name} grid={f.table}/>:<FeatureText text={f.body||"See choices below."}/>}
+    </div></details>
+    {!!f.fields.length&&<Facts entries={Object.fromEntries(f.fields.map(field=>[field.label,field.options.find(o=>o.id===picks[field.key])?.name??(field.later?"Deferred":"Not chosen")]))}/>}
+  </div>)}</>
+}
+
+type Props={action:ReactNode;identity:ReactNode;ctx:SpellContext;rows:Row[];rules:Rules;health?:Health;profile?:Profile;inventory?:Inventory;scores:Scores;book:SpellPicks;edit?:(n:number)=>void};
+export default function ReviewStep({action,identity,ctx,rows,rules,health,profile,inventory,scores,book,edit}:Props){
+  const {base,origin,background,training,race,parent,bg,sub}=ctx;
+  const stats=totals(ctx,scores);
+  const mods=Object.fromEntries(stats.map(s=>[s.code,s.modifier]));
+  const spells=spellPlan(ctx,book,mods);
+  const groups=spells.groups.filter(hasSpells);
+  const hp=healthPlan(ctx,mods.CON,health);
+  const ac=defense(ctx,mods,inventory);
+  const result=checks(ctx,stats,rows,rules);
+  const {plan,spec,pb,initiative}=result;
+  const skills=result.groups.flatMap(s=>s.skills);
+  const cast=mods[spells.casting];
+  const facts={...parent?.data.facts,...race?.data.facts};
+  const speed=origin?.lineage==="Wood Elf"&&race?.row.edition===2024?"35 feet":facts.Speed;
+  const overview:Record<string,string>={
+    "Maximum HP":String(hp.total??"Pending"),"Armor Class":String(ac.value??"—"),"Initiative":initiative===undefined?"—":signed(initiative),
+    "Hit dice":training.level+"d"+hp.die,"Proficiency":signed(pb),"Base speed":speed||"—",
+    ...Object.fromEntries(["Perception","Insight","Investigation"].map(k=>["Passive "+k,String(skills.find(s=>s.name===k)?.passive??"—")]))
+  };
+  if(groups.length&&spells.casting)Object.assign(overview,{"Casting ability":spells.casting,"Spell save DC":cast===undefined?"—":8+pb+cast,"Spell attack":cast===undefined?"—":signed(pb+cast)});
+  function section(n:number,title:string,content:ReactNode){
+    return <section><div className="class-bar"><h2>{title}</h2>{edit&&<button aria-label={"Edit "+(n===9?"appearance":title)} onClick={()=>edit(n)}>Edit</button>}</div>{content}</section>
+  }
+  function selections(picks?:Record<string,string>){
+    return <Facts entries={Object.fromEntries(Object.entries(picks??{}).map(([k,v])=>[k.replace(/(\d+)$/,(_,n)=>" "+(Number(n)+1)),v]))}/>
+  }
+  const equipped=(id:string)=>[ac.armor?.id,ac.shield?.id].includes(id)?" · Equipped":"";
+  const progress=base.data.progression;
+  return <div className="class-step appearance review">
+    <div className="folio-title"><div>{edit&&<small>Step 10 · Review</small>}<h1>Character Sheet</h1></div>{action}</div>
+    <div className="sheet-folio">
+      <div className="folio-hero">
+        <div className="folio-character">{identity}
+          <div className="folio-origin"><strong>{base.row.name} · {base.row.edition}</strong>
+          <span>{[sub?.row.name,origin?.lineage||race?.row.name,bg?.row.name].filter(Boolean).join(" · ")}</span></div>
+        </div>
+        <div className="folio-vitals">
+          <div><small>Level</small><b>{training.level}</b></div>
+          <div><small>Armor Class</small><b>{overview["Armor Class"]}</b></div>
+          <div><small>Max HP</small><b>{hp.total??"—"}</b><small>{overview["Hit dice"]}</small></div>
+        </div>
+      </div>
+      <div className="folio-defense">{ac.text}</div>
+      <div className="review-stats">{Object.entries(overview).filter(([key])=>!["Armor Class","Maximum HP","Hit dice"].includes(key)).map(([key,value])=><div key={key}><small>{key}</small><b>{value}</b></div>)}</div>
+    </div>
+    {section(7,"Abilities & Skills",<>
+      <p>{scores.method}</p>
+      <SkillStats result={result} controls={s=><div className="ability-bonuses">
+        <div>Base {s.base||"—"}</div>{s.bonuses.map((b,i)=><div key={i}>+{b.amount} {b.label}</div>)}
+        {s.capped&&<div>Capped at 20</div>}
+        {scores.rolls&&scores.assigned?.[s.code]&&<div>Dice · {scores.rolls[Number(scores.assigned[s.code])]?.join(", ")}</div>}
+      </div>}/>
+    </>)}
+    <div className="folio-pages">
+
+    {section(1,"Class & Level",<>
+      <h3>{base.row.name} · Level {training.level} · {base.row.title}</h3>
+      <Facts entries={base.data.facts}/>
+      {progress&&<Facts entries={Object.fromEntries(progress.titles.map((title,i)=>[title,progress.values[training.level-1][i]]))}/>}
+    </>)}
+    {section(2,"Species / Race",race?<>{origin?.lineage&&<h3>{origin.lineage}</h3>}{selections(origin?.picks)}{parent&&<Source source={parent}/>}<Source source={race}/></>:"No selection")}
+    {section(3,"Background",bg?<>{selections(background?.picks)}<Source source={bg}/></>:"No selection")}
+    {section(4,"Class Traits",<Features features={plan.features} picks={plan.picks}/>)}
+    {training.level>=3&&section(5,"Subclass",sub&&spec?<><h3>{sub.row.name} · {sub.row.title}</h3><Features features={spec.features} picks={spec.picks}/></>:"No selection")}
+    {section(6,"Equipment",<>
+      {gearSources(ctx,inventory).filter(g=>g.items.length).map(g=><div key={g.label}><h3>{g.label}</h3>{g.items.length?<ul className="gear-list">{g.items.map(item=><li key={item.id}>{item.name}{equipped(item.id)}</li>)}</ul>:"No items listed"}</div>)}
+      {inventory?.items.map(i=><article key={i.id} className="custom-gear">{i.image&&<img src={i.image} alt=""/>}<div><small>{i.type}</small><strong>{i.name}{equipped(i.id)}</strong><p>{i.description}</p></div></article>)}
+    </>)}
+    {!!groups.length&&section(8,"Spells",<>
+      <h3>{ctx.catalog[0]?.edition} spells · {spells.all.length} total</h3>
+      <div className="level-stats">{spells.slots.map((n,i)=>n>0&&<span key={i}>Level {i+1} · {n} slots</span>)}</div>
+      {groups.map(g=><div key={g.key}><h3>{g.name}</h3>
+        <Facts entries={Object.fromEntries([...g.settings.map(s=>[s.label,s.value||"Not chosen"]),...g.pools.map(p=>[p.label+" "+p.chosen.length+"/"+p.count,p.chosen.map(r=>r.name).join(", ")||"Not chosen"])])}/>
+        {g.grants.length>0&&<p>Granted · {g.grants.map(s=>s.name).join(", ")}</p>}
+        {g.notes.map((note,i)=><p key={i}>{note}</p>)}
+      </div>)}
+    </>)}
+    {section(9,"Appearance & Personality",<ProfileSummary profile={profile}/>)}
+    </div>
+  </div>
+}

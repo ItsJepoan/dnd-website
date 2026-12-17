@@ -1,12 +1,28 @@
 import { sql } from "drizzle-orm";
-import {
-  check,
-  integer,
-  primaryKey,
-  sqliteTable,
-  text,
-} from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
+// Reference pages are independent of the smaller set of executable character rules.
+export const referenceSource = sqliteTable("reference_source", {
+  code: text("code").primaryKey(),
+  title: text("title").notNull(),
+  url: text("url").notNull(),
+});
+
+export const article = sqliteTable("article", {
+  id: text("id").primaryKey(),
+  edition: integer("edition").notNull(),
+  section: text("section").notNull(),
+  name: text("name").notNull(),
+  source: text("source").notNull().references(() => referenceSource.code),
+  page: integer("page"),
+  topic: text("topic").notNull(),
+  summary: text("summary").notNull(),
+  detail: text("detail", {mode:"json"}).notNull(),
+}, t => [
+  index("article_directory").on(t.edition,t.section,t.name),
+  check("article_edition",sql`${t.edition} IN (2014,2024)`),
+  check("article_detail",sql`json_valid(${t.detail})`),
+]);
 // Edition-qualified IDs are stable across the two D1 bindings.
 export const entry = sqliteTable(
   "entry",

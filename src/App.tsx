@@ -82,7 +82,7 @@ function Layout() {
     const adminOnly = path === "/admin";
     if (adminOnly && !admin) return <Notice title="Access denied" message="This page requires an administrator account." />;
     if (adminOnly) return <Administration currentId={user.id} />;
-    return <Library key={user.id} />;
+    return <Library user={user} key={user.id} />;
   }
 
   const [wasSignedIn, setWasSignedIn] = useState(false);
@@ -157,7 +157,7 @@ function Home() {
     },
     {
       title: "Compendium",
-      description: "Browse the 2024 rules for a Dwarf Champion.",
+      description: "Explore 2014 and 2024 classes, species, backgrounds, spells and feats.",
       icon: BookOpen,
       to: "/dashboard?view=compendium",
     },

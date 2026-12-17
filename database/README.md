@@ -48,3 +48,22 @@ the Creative Commons Attribution 4.0 International License at
 https://creativecommons.org/licenses/by/4.0/.
 
 Run `node --test` for the in-memory migration and constraint tests.
+
+## Compendium references
+
+Run `npm run db:migrate:local` and `npm run dev`, then sign in and open
+`/dashboard?view=compendium&edition=2024` or change the year to 2014.
+Run `npm run db:structure` for the local schema viewer.
+
+The content database separates reference articles from executable builder rules.
+Each article has an edition, section, source book and page where available.
+Names can recur across editions and publications. The initial import covers
+both Player’s Handbooks and selected supplements. Variants count separately.
+
+Rules excerpts and adaptations use Wizards of the Coast’s [System Reference
+Documents](https://www.dndbeyond.com/srd) 5.1 and 5.2 under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Text was split into
+sections, reformatted and summarized. Additional data sources include
+[5e-bits](https://github.com/5e-bits/5e-database) and publication indexes and
+mechanical metadata from [5etools](https://github.com/5etools-mirror-3/5etools-src).
+For entries outside the SRDs, consult the cited book for full rules.

@@ -69,3 +69,26 @@ test("save and reload preserve ownership, choices and spent inventory",async t=>
   assert.equal(p.db.prepare("SELECT count(*) n FROM character_feature").get().n,2);
   assert.deepEqual(p.db.prepare("PRAGMA foreign_key_check").all(),[]);
 });
+
+import {builderInput,readSheet,sheetStatements} from "../worker/builder.ts";
+
+test("Builder sheets preserve large images, isolate owners and replace all previous parts",async t=>{
+  const {db}=local(t,"players");
+  db.exec("INSERT INTO user(id,name,email) VALUES ('owner','Test','test@example.test')");
+  const store={prepare(sql){
+    const statement=db.prepare(sql);
+    return {bind(...args){
+      const params=args.map(v=>v instanceof ArrayBuffer?new Uint8Array(v):v);
+      return {run:()=>statement.run(...params),all:()=>({results:statement.all(...params)})};
+    }};
+  }};
+  const sheet=builderInput.parse({name:"Rúna",image:"data:image/jpeg;base64,"+"a".repeat(1024000),classId:"bard",
+    rules:{edition:"mixed",noUA:true},training:{level:6,picks:{}},health:{classId:"bard",method:"Rolled",rolls:{2:6}}});
+  for(const image of [sheet.image,""]){
+    const value={...sheet,image};
+    for(const stmt of sheetStatements(store,"owner","id",value))stmt.run();
+    assert.deepEqual(await readSheet(store,"owner","id"),value);
+    assert.equal(await readSheet(store,"other","id"),null);
+  }
+  assert.equal(db.prepare("SELECT count(*) n FROM builder_part").get().n,1);
+});
