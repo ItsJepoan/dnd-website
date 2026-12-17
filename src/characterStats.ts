@@ -54,9 +54,9 @@ export function gearSources(ctx:SpellContext,inv?:Inventory){
   ];
   return groups.map(g=>({...g,items:g.items.map((name,i)=>({name,id:g.id+":"+i+":"+name}))}));
 }
-export function defense(ctx:SpellContext,mods:Record<string,number|undefined>,inventory?:Inventory){
+export function defense(ctx:SpellContext,mods:Record<string,number|undefined>,inventory?:Inventory,removed:string[]=[]){
   const items=[...gearSources(ctx,inventory).flatMap(g=>g.items),...inventory?.items??[]];
-  const worn=items.flatMap(item=>wearable(item.id,item.name,"type" in item?String(item.type):"")??[]);
+  const worn=items.filter(i=>!removed.includes(i.id)).flatMap(item=>wearable(item.id,item.name,"type" in item?String(item.type):"")??[]);
   const armor=ctx.race?.row.name==="Tortle"?undefined:worn.find(w=>w.slot==="armor"&&w.id===inventory?.armor);
   const shield=worn.find(w=>w.slot==="shield"&&w.id===inventory?.shield);
   const feats=featNames(ctx);

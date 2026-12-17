@@ -10,7 +10,7 @@ import {OriginChoices} from "./OriginDisplay";
 import {backgroundEquipment,classEquipment,kit,type CustomItem,type Inventory} from "./equipment";
 import "./equipment.css";
 
-function ItemEditor({initial,close,save}:{initial:CustomItem;close:()=>void;save:(item:CustomItem)=>void}){
+export function ItemEditor({initial,close,save}:{initial:CustomItem;close:()=>void;save:(item:CustomItem)=>void}){
   const [item,set]=useState(initial);
   const [busy,loading]=useState(false);
   const [error,warn]=useState("");

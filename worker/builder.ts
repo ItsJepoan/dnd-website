@@ -5,7 +5,12 @@ const origin=z.object({id:z.string(),lineage:z.string().optional(),picks});
 const edition=z.union([z.literal(2014),z.literal(2024)]);
 const assignment=z.object({base:z.record(z.string(),z.number()),rolls:z.array(z.array(z.number())).optional(),assigned:picks.optional()});
 const image=z.string().refine(s=>!s||s.startsWith("data:image/"));
+const counter=z.int().min(0).max(1000000);
+const counters=z.record(z.string(),counter);
 export const builderInput=z.object({
+ play:z.object({damage:counter,temp:counter,wins:counter.max(2),fails:counter.max(3),stable:z.boolean(),
+   spent:counters,limits:counters,removed:z.array(z.string()),log:z.array(z.string()).max(12),
+   previous:counter.optional(),lastRoll:counter.optional()}).optional(),
  name:z.string().trim().min(1).max(80),image:z.string(),classId:z.string().min(1),
  training:z.object({level:z.int().min(1).max(20),picks,specialization:origin.optional()}),
  rules:z.object({edition:z.union([edition,z.literal("mixed")]),noUA:z.boolean()}),

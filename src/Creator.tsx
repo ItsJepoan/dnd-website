@@ -1,3 +1,4 @@
+import type {Play} from "./playRules";
 import type {Health} from "./characterStats";
 import AppearanceStep,{type Profile} from "./AppearanceStep";
 import MagicSteps from "./MagicSteps";
@@ -79,7 +80,7 @@ function Preview({row,lineage,close,add}:{row:Row;lineage?:string;close:()=>void
   </Overlay>
 }
 
-export type Draft={health?:Health;profile?:Profile;scores?:Scores;magic?:SpellDraft;inventory?:Inventory;origin?:Origin;background?:Origin;name:string; image:string; classId?:string; training?:ClassDraft; rules?:Rules};
+export type Draft={play?:Play;health?:Health;profile?:Profile;scores?:Scores;magic?:SpellDraft;inventory?:Inventory;origin?:Origin;background?:Origin;name:string; image:string; classId?:string; training?:ClassDraft; rules?:Rules};
 const defaults:Rules={edition:"mixed",noUA:false};
 const modes=[
   [2024,"2024 Only","5.5e Core Rules and 2024 character options."],
@@ -153,7 +154,13 @@ export default function Creator({user,initial,sheet,readOnly=false}:{readOnly?:b
   const key="creator:"+user.id+(sheet?":"+sheet:"");
   const [draft,setDraft]=useState<Draft>(()=>{
     if(readOnly&&initial)return initial;
-    try {const saved=sessionStorage.getItem(key); if(saved)return JSON.parse(saved)} catch { /* Storage may be disabled. */ }
+    try {
+      const saved=sessionStorage.getItem(key);
+      if(saved){
+        const local=JSON.parse(saved);
+        return initial?{...local,play:initial.play}:local;
+      }
+    } catch { /* Storage may be disabled. */ }
     return initial??{name:user.name+"'s Character",image:""};
   });
   const [warning,warn]=useState(false);
@@ -194,6 +201,33 @@ export default function Creator({user,initial,sheet,readOnly=false}:{readOnly?:b
     }catch{setMessage("Could not save your character. Check your connection and try again.")}
     finally{setSaving(false)}
   }
+  async function savePlay(change:Partial<Draft>){
+    if(saving||!sheet)return;
+    const next={...latest.current,...change};
+    setSaving(true);setMessage("");
+    try{
+      const response=await fetch("/api/builds/"+sheet,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(next)});
+      if(!response.ok)throw Error();
+      latest.current=next;setDraft(next);
+      try{
+        const pending=sessionStorage.getItem(key);
+        if(pending){
+          const local:Draft=JSON.parse(pending);
+          // Keep unrelated edits when play changes inventory or advances a level.
+          const merged={...local,...change};
+          if(change.inventory&&local.inventory&&local.classId===next.classId){
+            merged.inventory={...change.inventory,picks:local.inventory.picks};
+          }
+          if(change.training&&local.classId===next.classId&&local.training){
+            merged.training={...change.training,picks:{...local.training.picks,...change.training.picks}};
+          }
+          sessionStorage.setItem(key,JSON.stringify(merged));
+        }
+      }catch{warn(true)}
+      return true;
+    }catch{setMessage("Could not save this change. Check your connection and try again.");return false}
+    finally{setSaving(false)}
+  }
   const action=readOnly&&sheet?<div className="sheet-action">
     <Link className="action" to={"?sheet="+encodeURIComponent(sheet)+"&view=edit"}>Edit Character</Link>
   </div>:<div className="sheet-action"><button className="action" disabled={saving} onClick={confirm}>{saving?"Saving…":sheet?"Save Changes":"Confirm Character"}</button>
@@ -224,7 +258,7 @@ export default function Creator({user,initial,sheet,readOnly=false}:{readOnly?:b
     {readOnly&&!selected?<p role="status">{failed||data?"Unable to load this character’s class.":"Loading character…"}</p>:
     selected&&screen==="appearance"?<AppearanceStep profile={draft.profile} background={draft.background?.id}
       save={fn=>update({profile:fn(latest.current.profile??{fields:{},pictures:[]})})} go={target=>{navigate(target);window.scrollTo(0,0)}}/>:
-    selected&&data&&(screen==="abilities"||screen==="health"||screen==="spells"||screen==="review")?<MagicSteps action={action} identity={identity} health={draft.health} profile={draft.profile} inventory={draft.inventory} edit={readOnly?undefined:go} screen={screen} base={selected} rows={data} origin={draft.origin}
+    selected&&data&&(screen==="abilities"||screen==="health"||screen==="spells"||screen==="review")?<MagicSteps savedPlay={draft.play} session={readOnly?{state:draft.play,books:draft.magic?.books,save:savePlay,saving,message}:undefined} action={action} identity={identity} health={draft.health} profile={draft.profile} inventory={draft.inventory} edit={readOnly?undefined:go} screen={screen} base={selected} rows={data} origin={draft.origin}
       background={draft.background} training={draft.training??{level:1,picks:{}}} rules={rules} magic={draft.magic} scores={draft.scores}
       update={update} go={target=>{navigate(target);window.scrollTo(0,0)}}/>:
     selected&&data&&screen==="equipment"?<EquipmentStep row={selected} rows={data} origin={draft.origin} background={draft.background}

@@ -529,7 +529,7 @@ function Create({ c, done }: { c: Catalog; done: (id: string) => void }) {
 export default function Library({user}: {user: {id:string; name:string}}) {
   const [params] = useSearchParams();
   const sheet=params.get("sheet");
-  if(sheet)return <SavedBuilder key={sheet} sheet={sheet} user={user}/>;
+  if(sheet)return <SavedBuilder key={sheet+":"+params.get("view")} sheet={sheet} user={user}/>;
   if (params.get("view") === "compendium") return <Compendium />;
   if (params.get("view") === "new") return <Creator user={user} />;
   return <CharacterLibrary />;
@@ -539,7 +539,7 @@ function SavedBuilder({sheet,user}:{sheet:string;user:{id:string;name:string}}){
   const [params]=useSearchParams();
   const editing=params.get("view")==="edit";
   const saved=useResource<Draft>("/api/builds/"+encodeURIComponent(sheet));
-  return saved.data?<Creator key={editing?"edit":"sheet"} readOnly={!editing} user={user} initial={saved.data} sheet={sheet}/>:<main className="creator"><Link to="/dashboard">← My characters</Link><p>{saved.failed?"Could not open this character.":"Loading character…"}</p></main>;
+  return saved.data?<Creator key={editing?"edit":"sheet"} readOnly={!editing||saved.data.play?.fails===3||saved.data.play?.previous!==undefined||saved.data.play?.stable} user={user} initial={saved.data} sheet={sheet}/>:<main className="creator"><Link to="/dashboard">← My characters</Link><p>{saved.failed?"Could not open this character.":"Loading character…"}</p></main>;
 }
 
 function CharacterLibrary() {

@@ -1,3 +1,6 @@
+import {lazy,Suspense} from "react";
+import type {Session} from "./PlaySheet";
+const PlaySheet=lazy(()=>import("./PlaySheet"));
 import type {ReactNode} from "react";
 import type {Row} from "./Compendium";
 import type {Rules,Feature} from "./classRules";
@@ -31,15 +34,15 @@ function Features({features,picks}:{features:(Feature&{table?:string[][]})[];pic
   </div>)}</>
 }
 
-type Props={action:ReactNode;identity:ReactNode;ctx:SpellContext;rows:Row[];rules:Rules;health?:Health;profile?:Profile;inventory?:Inventory;scores:Scores;book:SpellPicks;edit?:(n:number)=>void};
-export default function ReviewStep({action,identity,ctx,rows,rules,health,profile,inventory,scores,book,edit}:Props){
+export type ReviewProps={savedPlay?:Session["state"];session?:Session;action:ReactNode;identity:ReactNode;ctx:SpellContext;rows:Row[];rules:Rules;health?:Health;profile?:Profile;inventory?:Inventory;scores:Scores;book:SpellPicks;edit?:(n:number)=>void};
+export default function ReviewStep({savedPlay,session,action,identity,ctx,rows,rules,health,profile,inventory,scores,book,edit}:ReviewProps){
   const {base,origin,background,training,race,parent,bg,sub}=ctx;
   const stats=totals(ctx,scores);
   const mods=Object.fromEntries(stats.map(s=>[s.code,s.modifier]));
   const spells=spellPlan(ctx,book,mods);
   const groups=spells.groups.filter(hasSpells);
   const hp=healthPlan(ctx,mods.CON,health);
-  const ac=defense(ctx,mods,inventory);
+  const ac=defense(ctx,mods,inventory,(session?.state??savedPlay)?.removed);
   const result=checks(ctx,stats,rows,rules);
   const {plan,spec,pb,initiative}=result;
   const skills=result.groups.flatMap(s=>s.skills);
@@ -60,23 +63,24 @@ export default function ReviewStep({action,identity,ctx,rows,rules,health,profil
   }
   const equipped=(id:string)=>[ac.armor?.id,ac.shield?.id].includes(id)?" · Equipped":"";
   const progress=base.data.progression;
-  return <div className="class-step appearance review">
-    <div className="folio-title"><div>{edit&&<small>Step 10 · Review</small>}<h1>Character Sheet</h1></div>{action}</div>
+  const banner=(controls?:ReactNode)=><>
     <div className="sheet-folio">
       <div className="folio-hero">
         <div className="folio-character">{identity}
           <div className="folio-origin"><strong>{base.row.name} · {base.row.edition}</strong>
           <span>{[sub?.row.name,origin?.lineage||race?.row.name,bg?.row.name].filter(Boolean).join(" · ")}</span></div>
         </div>
-        <div className="folio-vitals">
+        {controls??<div className="folio-vitals">
           <div><small>Level</small><b>{training.level}</b></div>
           <div><small>Armor Class</small><b>{overview["Armor Class"]}</b></div>
           <div><small>Max HP</small><b>{hp.total??"—"}</b><small>{overview["Hit dice"]}</small></div>
-        </div>
+        </div>}
       </div>
       <div className="folio-defense">{ac.text}</div>
       <div className="review-stats">{Object.entries(overview).filter(([key])=>!["Armor Class","Maximum HP","Hit dice"].includes(key)).map(([key,value])=><div key={key}><small>{key}</small><b>{value}</b></div>)}</div>
     </div>
+  </>;
+  const abilities=<>
     {section(7,"Abilities & Skills",<>
       <p>{scores.method}</p>
       <SkillStats result={result} controls={s=><div className="ability-bonuses">
@@ -85,20 +89,31 @@ export default function ReviewStep({action,identity,ctx,rows,rules,health,profil
         {scores.rolls&&scores.assigned?.[s.code]&&<div>Dice · {scores.rolls[Number(scores.assigned[s.code])]?.join(", ")}</div>}
       </div>}/>
     </>)}
-    <div className="folio-pages">
-
+  </>;
+  const classInfo=<>
     {section(1,"Class & Level",<>
       <h3>{base.row.name} · Level {training.level} · {base.row.title}</h3>
       <Facts entries={base.data.facts}/>
       {progress&&<Facts entries={Object.fromEntries(progress.titles.map((title,i)=>[title,progress.values[training.level-1][i]]))}/>}
     </>)}
-    {section(2,"Species / Race",race?<>{origin?.lineage&&<h3>{origin.lineage}</h3>}{selections(origin?.picks)}{parent&&<Source source={parent}/>}<Source source={race}/></>:"No selection")}
-    {section(3,"Background",bg?<>{selections(background?.picks)}<Source source={bg}/></>:"No selection")}
     {section(4,"Class Traits",<Features features={plan.features} picks={plan.picks}/>)}
     {training.level>=3&&section(5,"Subclass",sub&&spec?<><h3>{sub.row.name} · {sub.row.title}</h3><Features features={spec.features} picks={spec.picks}/></>:"No selection")}
+  </>;
+  const origins=<>
+    {section(2,"Species / Race",race?<>{origin?.lineage&&<h3>{origin.lineage}</h3>}{selections(origin?.picks)}{parent&&<Source source={parent}/>}<Source source={race}/></>:"No selection")}
+    {section(3,"Background",bg?<>{selections(background?.picks)}<Source source={bg}/></>:"No selection")}
+    {section(9,"Appearance & Personality",<ProfileSummary profile={profile}/>)}
+  </>;
+  if(session)return <Suspense fallback={<p>Loading sheet…</p>}><PlaySheet {...{session,ctx,rows,rules,inventory,action,health,scores,book,mods,ac,hp,result,spells,banner,abilities,classInfo,origins}}/></Suspense>;
+  return <div className="class-step appearance review">
+    <div className="folio-title"><div>{edit&&<small>Step 10 · Review</small>}<h1>Character Sheet</h1></div>{action}</div>
+    {banner()}
+    {abilities}
+    <div className="folio-pages">
+      {classInfo}{origins}
     {section(6,"Equipment",<>
-      {gearSources(ctx,inventory).filter(g=>g.items.length).map(g=><div key={g.label}><h3>{g.label}</h3>{g.items.length?<ul className="gear-list">{g.items.map(item=><li key={item.id}>{item.name}{equipped(item.id)}</li>)}</ul>:"No items listed"}</div>)}
-      {inventory?.items.map(i=><article key={i.id} className="custom-gear">{i.image&&<img src={i.image} alt=""/>}<div><small>{i.type}</small><strong>{i.name}{equipped(i.id)}</strong><p>{i.description}</p></div></article>)}
+      {gearSources(ctx,inventory).filter(g=>g.items.some(i=>!savedPlay?.removed.includes(i.id))).map(g=><div key={g.label}><h3>{g.label}</h3>{<ul className="gear-list">{g.items.filter(i=>!savedPlay?.removed.includes(i.id)).map(item=><li key={item.id}>{item.name}{equipped(item.id)}</li>)}</ul>}</div>)}
+      {inventory?.items.filter(i=>!savedPlay?.removed.includes(i.id)).map(i=><article key={i.id} className="custom-gear">{i.image&&<img src={i.image} alt=""/>}<div><small>{i.type}</small><strong>{i.name}{equipped(i.id)}</strong><p>{i.description}</p></div></article>)}
     </>)}
     {!!groups.length&&section(8,"Spells",<>
       <h3>{ctx.catalog[0]?.edition} spells · {spells.all.length} total</h3>
@@ -109,7 +124,6 @@ export default function ReviewStep({action,identity,ctx,rows,rules,health,profil
         {g.notes.map((note,i)=><p key={i}>{note}</p>)}
       </div>)}
     </>)}
-    {section(9,"Appearance & Personality",<ProfileSummary profile={profile}/>)}
     </div>
   </div>
 }

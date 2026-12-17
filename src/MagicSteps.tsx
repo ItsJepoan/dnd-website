@@ -1,3 +1,4 @@
+import type {Session} from "./PlaySheet";
 
 import {checks} from "./characterStats";
 import HealthStep from "./HealthStep";
@@ -17,12 +18,12 @@ import {totals,type Scores} from "./abilityRules";
 import {hasSpells,rank,spellPlan,type SpellContext,type SpellDraft,type SpellPicks,type SpellPool} from "./spellRules";
 import "./magic.css";
 
-type Props={action:React.ReactNode;identity:React.ReactNode;health?:Health;profile?:Profile;inventory?:Inventory;edit?:(n:number)=>void;screen:"health"|"abilities"|"spells"|"review";base:Row;rows:Row[];origin?:Origin;background?:Origin;training:ClassDraft;rules:Rules;
+type Props={savedPlay?:Session["state"];session?:Session;action:React.ReactNode;identity:React.ReactNode;health?:Health;profile?:Profile;inventory?:Inventory;edit?:(n:number)=>void;screen:"health"|"abilities"|"spells"|"review";base:Row;rows:Row[];origin?:Origin;background?:Origin;training:ClassDraft;rules:Rules;
   magic?:SpellDraft;scores?:Scores;update:(d:{health?:Health;scores?:Scores;magic?:SpellDraft})=>void;go:(step:"health"|"appearance"|"equipment"|"abilities"|"spells")=>void};
 function useArticle(row?:Row){
   return useResource<Article>(row?"/api/reference/"+encodeURIComponent(row.id):"");
 }
-export default function MagicSteps({action,identity,health,profile,inventory,edit,screen,base,rows,origin,background,training,rules,magic={},scores={method:"Standard array",base:{}},update,go}:Props){
+export default function MagicSteps({savedPlay,session,action,identity,health,profile,inventory,edit,screen,base,rows,origin,background,training,rules,magic={},scores={method:"Standard array",base:{}},update,go}:Props){
   const edition=rules.edition==="mixed"?magic.edition??(base.edition===2014?2014:2024):rules.edition;
   const race=rows.find(r=>r.id===origin?.id);
   const bg=rows.find(r=>r.id===background?.id);
@@ -47,7 +48,7 @@ export default function MagicSteps({action,identity,health,profile,inventory,edi
   </div>;
   if(screen==="health")return <HealthStep ctx={ctx} con={modifiers.CON} health={health} save={health=>update({health})} go={go}/>;
   const book=magic.books?.[edition]??{settings:{},spells:{}};
-  if(screen==="review")return <ReviewStep action={action} identity={identity} health={health} rows={rows} rules={rules} ctx={ctx} profile={profile} inventory={inventory} scores={scores} book={book} edit={edit}/>;
+  if(screen==="review")return <ReviewStep savedPlay={savedPlay} session={session} action={action} identity={identity} health={health} rows={rows} rules={rules} ctx={ctx} profile={profile} inventory={inventory} scores={scores} book={book} edit={edit}/>;
   return <div className="class-step magic">
     <div className="class-bar"><div><small>Step 8 · {base.name} {training.level}</small><h1>Spells</h1></div>
       <button onClick={()=>go("health")}>← Health</button></div>
@@ -97,7 +98,7 @@ function SpellPicker({pool,inspect,change}:{pool:SpellPool;inspect:Inspect;chang
     </div>
   </details>
 }
-function Spellbook({ctx,modifiers,book,save}:{ctx:SpellContext;modifiers:Record<string,number|undefined>;book:SpellPicks;save:(value:SpellPicks)=>void}){
+export function Spellbook({ctx,modifiers,book,save}:{ctx:SpellContext;modifiers:Record<string,number|undefined>;book:SpellPicks;save:(value:SpellPicks)=>void}){
   const [preview,inspect]=useState<Row>();
   const {groups:sources,slots,casting,prepared,cantrips,all}=spellPlan(ctx,book,modifiers);
   const groups=sources.filter(hasSpells);
