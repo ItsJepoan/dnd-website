@@ -46,3 +46,12 @@ test("Only selected Goliath ancestry actions appear and flight respects level",(
  assert.equal(list[0].kind,"Reactions");
  assert.equal(list[0].limit,2);
 });
+
+test("additional levels survive saves and reject overlapping, missing or excess levels",()=>{
+ const sheet={name:"Mara",classId:"fighter",rules:{edition:"mixed",noUA:true},training:{level:2,picks:{}},image:""};
+ const withLevels=at=>({...sheet,extra:[{id:"wizard",training:{level:2,picks:{}},at}]});
+ assert.deepEqual(builderInput.parse(withLevels([2,4])),withLevels([2,4]));
+ for(const at of [[1,2],[3,3],[2],[3,5],[4,2]])assert.equal(builderInput.safeParse(withLevels(at)).success,false);
+ assert.equal(builderInput.safeParse({...withLevels([2,3]),training:{level:19,picks:{}}}).success,false);
+ assert.equal(builderInput.safeParse({...withLevels([2,3]),classId:"wizard"}).success,false);
+});

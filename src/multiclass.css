@@ -1,0 +1,12 @@
+ .multi-tools fieldset{margin:0;padding:0;min-width:0;border:0}
+.multi-tools fieldset:disabled{opacity:.55}
+.multi-tools,.advancement .play-buttons{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem}
+.creator-dialog:has(.advancement){width:min(65rem,96vw)}
+.advancement .class-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:.5rem;margin:1rem 0}
+.advancement .class-picker button{display:grid;text-align:left;gap:.25rem}
+.advancement .class-picker small{color:#d5be9e}
+.advancement button[aria-pressed=true]{border-color:#fac77e;background:#52391e}
+.advancement button:disabled{opacity:.55}
+.advancement h2,.advancement h3,.advancement p{margin:.85rem 0}
+.advancement .magic-layout{display:block}
+.advancement .spell-ledger{position:static}

@@ -7,12 +7,13 @@ const assignment=z.object({base:z.record(z.string(),z.number()),rolls:z.array(z.
 const image=z.string().refine(s=>!s||s.startsWith("data:image/"));
 const counter=z.int().min(0).max(1000000);
 const counters=z.record(z.string(),counter);
+const training=z.object({level:z.int().min(1).max(20),picks,specialization:origin.optional()});
 export const builderInput=z.object({
  play:z.object({damage:counter,temp:counter,wins:counter.max(2),fails:counter.max(3),stable:z.boolean(),
    spent:counters,limits:counters,removed:z.array(z.string()),log:z.array(z.string()).max(12),
    previous:counter.optional(),lastRoll:counter.optional()}).optional(),
  name:z.string().trim().min(1).max(80),image:z.string(),classId:z.string().min(1),
- training:z.object({level:z.int().min(1).max(20),picks,specialization:origin.optional()}),
+ training,extra:z.array(z.object({id:z.string().min(1),training,at:z.array(z.int().min(2).max(20)).max(19)})).max(19).optional(),
  rules:z.object({edition:z.union([edition,z.literal("mixed")]),noUA:z.boolean()}),
  origin:origin.optional(),background:origin.optional(),
  scores:assignment.extend({method:z.enum(["Standard array","Point buy","Flexible point buy","Manual","Rolled (4d6)","Rolled (d20)"]),saved:z.record(z.string(),assignment).optional()}).optional(),
@@ -20,14 +21,18 @@ export const builderInput=z.object({
  inventory:z.object({classId:z.string().optional(),armor:z.string().optional(),shield:z.string().optional(),picks,items:z.array(z.object({id:z.string(),name:z.string(),type:z.string(),description:z.string(),image}))}).optional(),
  profile:z.object({fields:picks,pictures:z.array(z.object({id:z.string(),src:image,caption:z.string()}))}).optional(),
  magic:z.object({edition:edition.optional(),books:z.record(z.string(),z.object({settings:picks,spells:z.record(z.string(),z.array(z.string()))})).optional()}).optional()
-});
+}).refine(v=>{
+ const extra=v.extra??[],levels=extra.flatMap(c=>c.at),total=v.training.level+levels.length;
+ return total<=20&&new Set([v.classId,...extra.map(c=>c.id)]).size===extra.length+1&&
+   new Set(levels).size===levels.length&&extra.every(c=>c.training.level===c.at.length&&c.at.every((n,i)=>n<=total&&(!i||n>c.at[i-1])));
+},"Invalid multiclass progression");
 
 // Keep individual rows below D1's row limit even with multiple reference images.
 export function sheetStatements(db:D1Database,user:string,id:string,value:z.infer<typeof builderInput>){
  const bytes=new TextEncoder().encode(JSON.stringify(value));
  const statements=[
    db.prepare(`INSERT INTO builder_sheet(user_id,id,name,level,created_at) VALUES(?,?,?,?,?)
-     ON CONFLICT(user_id,id) DO UPDATE SET name=excluded.name,level=excluded.level`).bind(user,id,value.name,value.training.level,Date.now()),
+     ON CONFLICT(user_id,id) DO UPDATE SET name=excluded.name,level=excluded.level`).bind(user,id,value.name,value.training.level+(value.extra??[]).reduce((n,c)=>n+c.training.level,0),Date.now()),
    db.prepare("DELETE FROM builder_part WHERE user_id=? AND id=?").bind(user,id)
  ];
  for(let i=0;i<bytes.length;i+=512000){

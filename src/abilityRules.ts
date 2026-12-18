@@ -50,7 +50,7 @@ export function totals(ctx:SpellContext,scores:Scores){
       }
     }
     if(background?.picks["Ability increases0"]==="+1 / +1 / +1"&&bg?.data.facts.Abilities?.includes(name))add("Background",1);
-    for(const [key,value] of Object.entries(training.picks)){
+    for(const {training} of [ctx,...ctx.extra??[]])for(const [key,value] of Object.entries(training.picks)){
       const [lvl,field]=key.split(":");
       if(Number(lvl)>training.level||value!==name||!/^Ability( bonus)? \d+$/.test(field))continue;
       const feat=ctx.feats.find(f=>f.id===training.picks[lvl+":Improvement or feat"]);

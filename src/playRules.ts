@@ -37,6 +37,7 @@ export type Trait={name:string;body:string;limit:number;short:boolean;kind:strin
 export function traits(ctx:SpellContext,result:ReturnType<typeof checks>,mods:Record<string,number|undefined>,feats:{name:string;body:string}[]=[]){
   const {base,training,race,parent,origin,bg}=ctx;
   const level=training.level;
+  const character=level+(ctx.extra??[]).reduce((n,c)=>n+c.training.level,0);
   const modern=base.row.edition===2024;
   const table=base.data.progression;
   const count=(column:string)=>parseInt(table?.values[level-1]?.[table.titles.indexOf(column)]||"")||0;
@@ -44,7 +45,7 @@ export function traits(ctx:SpellContext,result:ReturnType<typeof checks>,mods:Re
     "Second Wind":count("Second Wind")||1,"Action Surge":level>=17?2:1,
     Indomitable:level>=17?3:level>=13?2:1,
     "Bardic Inspiration":Math.max(1,mods.CHA||0),Rage:count("Rages"),
-    "Wild Shape":count("Wild Shape")||2,"Channel Divinity":count("Channel Divinity")||1,
+    "Wild Shape":count("Wild Shape")||2,"Channel Divinity":count("Channel Divinity")||(!modern&&base.row.name==="Cleric"?(level>=18?3:level>=6?2:1):1),
     "Lay On Hands":level*5,"Lay on Hands":level*5,
     "Adrenaline Rush":result.pb,"Large Form":1,"Draconic Flight":1,"Breath Weapon":race?.row.edition===2024?result.pb:1,
     "Relentless Endurance":1,"Undying Sentinel":1,"Strength of the Grave":1,"Blazing Revival":1,
@@ -62,7 +63,7 @@ export function traits(ctx:SpellContext,result:ReturnType<typeof checks>,mods:Re
   const entries=new Map<string,Trait>();
   for(const f of features){
     if(f.name.endsWith("Giant)")&&f.name!==giant)continue;
-    if(f.name==="Giant Ancestry"||level<5&&race?.row.edition===2024&&["Large Form","Draconic Flight"].includes(f.name))continue;
+    if(f.name==="Giant Ancestry"||character<5&&race?.row.edition===2024&&["Large Form","Draconic Flight"].includes(f.name))continue;
     const name=f.name.replaceAll("’","'");
     const body=f.body||"";
 
@@ -87,6 +88,19 @@ export function traits(ctx:SpellContext,result:ReturnType<typeof checks>,mods:Re
       for(const move of modern?["Divine Spark","Turn Undead"]:["Turn Undead"])
         entries.set(move,{name:move,body,kind:"Actions",short,limit,key:"feature:"+pool});
     }
+  }
+  for(const {c,plan,spec} of result.others??[]){
+    for(const t of traits({...c,catalog:ctx.catalog,feats:ctx.feats},{...result,plan,spec,others:[]},mods)){
+      if(t.name==="Extra Attack"&&entries.has(t.name)&&c.base.row.name!=="Fighter")continue;
+      if(t.key==="feature:Channel Divinity"&&!modern){
+        t.limit=Math.max(t.limit,entries.get("Channel Divinity")?.limit??0);
+      }else t.key=c.id+":"+t.key;
+      entries.set(modern&&t.name==="Channel Divinity"?c.id+t.name:t.name,modern&&t.name==="Channel Divinity"?{...t,name:c.base.row.name+" · "+t.name}:t);
+    }
+  }
+  if(!modern){
+    const limit=entries.get("Channel Divinity")?.limit;
+    if(limit)for(const t of entries.values())if(t.key==="feature:Channel Divinity")t.limit=limit;
   }
   return [...entries.values()];
 }

@@ -1,3 +1,4 @@
+import {totalLevel,classes} from "./multiclass";
 import {useEffect,useState,type ReactNode} from "react";
 import type {Draft} from "./Creator";
 import type {ReviewProps} from "./ReviewStep";
@@ -33,7 +34,9 @@ function SpellText({id}:{id:string}){
 
 export default function PlaySheet(props:SheetProps){
  const {session,ctx,mods,ac,hp,result,spells,action,banner,abilities,classInfo,origins}=props;
- const {state:p=fresh,saving,message}=session;
+ const {state:stored=fresh,saving,message}=session;
+ const p=ctx.base.row.name==="Warlock"&&!ctx.extra?.length&&Object.keys(stored.spent).some(k=>k.startsWith("slot:"))
+   ?{...stored,spent:Object.fromEntries(Object.entries(stored.spent).map(([k,n])=>[k.replace(/^slot:/,"pact:"),n]))}:stored;
  const inv:Inventory=props.inventory??{items:[],picks:{}};
  const [tab,select]=useState("Home");
  const [modal,open]=useState("");
@@ -49,9 +52,9 @@ export default function PlaySheet(props:SheetProps){
  const current=p.fails===3||p.stable||p.previous!==undefined?0:Math.max(0,max-p.damage);
  const dead=p.fails>=3;
  const down=dead||!!max&&!current;
- const level=ctx.training.level;
+ const level=totalLevel(ctx);
  const selected=featNames(ctx);
- const trainedFeats=new Set(Object.values(ctx.training.picks));
+ const trainedFeats=new Set(classes(ctx).flatMap(c=>Object.values(c.training.picks)));
  const pickedNames=new Set(ctx.feats.filter(r=>trainedFeats.has(r.id)).map(r=>r.name));
  const featIds=JSON.stringify(ctx.feats.filter(r=>trainedFeats.has(r.id)||
     (selected.has(r.name)&&!pickedNames.has(r.name)&&r.edition===(ctx.bg?.row.edition??ctx.base.row.edition))).map(r=>[r.id,r.name]));
@@ -101,7 +104,8 @@ export default function PlaySheet(props:SheetProps){
    {dead?<button onClick={()=>apply(heal(p,max,1),"Revivify · 1 HP",{},true)}>Revivify</button>:<>
     {!p.stable&&<>
      {p.previous!==undefined&&!p.wins&&!p.fails&&recovery.map(t=>{
-       const gain=t.name==="Undying Sentinel"&&ctx.sub?.row.edition===2024?1+level*3:t.name==="Relentless Rage"&&ctx.base.row.edition===2024?2*level:t.name==="Blazing Revival"?Math.floor(max/2):1;
+       const owner=classes(ctx).find(c=>c.base.row.name===(t.name==="Undying Sentinel"?"Paladin":"Barbarian"))??ctx;
+       const gain=t.name==="Undying Sentinel"&&owner.sub?.row.edition===2024?1+owner.training.level*3:t.name==="Relentless Rage"&&ctx.base.row.edition===2024?2*owner.training.level:t.name==="Blazing Revival"?Math.floor(max/2):1;
        return <div key={t.key}><details open={t.name!=="Relentless Endurance"}><summary>{t.name} · Requirements</summary><p>{t.body}</p></details>
         <button onClick={()=>apply(spend(heal(p,max,gain),t.key),t.name+" · "+gain+" HP",{},true)}>Use {t.name} · {gain} HP</button></div>
      })}
@@ -176,15 +180,17 @@ export default function PlaySheet(props:SheetProps){
    </div>
  }
 
- const slotKey=(tier:number)=>"slot:"+tier;
+ const counts=[...spells.slots,...spells.pact];
+ const slotKey=(tier:number)=>(tier>9||!ctx.extra?.length&&ctx.base.row.name==="Warlock"?"pact:":"slot:")+((tier-1)%9+1);
+ const slotLabel=(tier:number)=>(slotKey(tier).startsWith("pact:")?"Pact ":"Level ")+((tier-1)%9+1);
  const spellPanel=<section className="play-controls">
    <h2>Spells</h2>
-   {spells.slots.some(Boolean)&&<div className="play-slots">{spells.slots.map((count,i)=>{
+   {counts.some(Boolean)&&<div className="play-slots">{counts.map((count,i)=>{
      if(!count)return null;
      const key=slotKey(i+1),left=remaining(key,count);
-     return <div key={key}><small>Level {i+1}</small><strong>{left} / {count}</strong>
-       <button aria-label={"Spend level "+(i+1)+" slot"} disabled={!left} onClick={()=>apply(spend(p,key),"Spent level "+(i+1)+" slot")}>−</button>
-       <button aria-label={"Restore level "+(i+1)+" slot"} disabled={left===count} onClick={()=>apply(spend(p,key,-1),"Restored level "+(i+1)+" slot")}>+</button>
+     return <div key={key}><small>{slotLabel(i+1)}</small><strong>{left} / {count}</strong>
+       <button aria-label={"Spend "+slotLabel(i+1).toLowerCase()+" slot"} disabled={!left} onClick={()=>apply(spend(p,key),"Spent "+slotLabel(i+1)+" slot")}>−</button>
+       <button aria-label={"Restore "+slotLabel(i+1).toLowerCase()+" slot"} disabled={left===count} onClick={()=>apply(spend(p,key,-1),"Restored "+slotLabel(i+1)+" slot")}>+</button>
      </div>
    })}</div>}
    {!spells.all.length&&<p>No spells selected. Choose spells in the character builder.</p>}
@@ -196,8 +202,8 @@ export default function PlaySheet(props:SheetProps){
        spells.groups.some(g=>g.name.startsWith("Background")&&g.notes.some(n=>/magic initiate|strixhaven initiate/i.test(n))&&s.sources.some(source=>source.startsWith(g.name)))||
        spells.groups.some(g=>g.name.startsWith("Background")&&g.grants.some(a=>a.name===s.name));
      const key=(s.sources.some(source=>source.includes("Signature Spells"))?"spell:Signature Spells:":"spell:")+s.name;
-     const slots=spells.slots.flatMap((count,i)=>count&&i+1>=(tier??10)?[i+1]:[]);
-     const chosen=rankChoice[key]??slots.find(t=>remaining(slotKey(t),spells.slots[t-1]))??slots[0];
+     const slots=counts.flatMap((count,i)=>count&&i%9+1>=(tier??10)?[i+1]:[]);
+     const chosen=slots.includes(rankChoice[key])?rankChoice[key]:slots.find(t=>remaining(slotKey(t),counts[t-1]))??slots[0];
      const cantrip=tier===0;
      const noCost=tier===undefined||free;
      const cap=p.limits[key]??1;
@@ -212,8 +218,8 @@ export default function PlaySheet(props:SheetProps){
        {unprepared?<small>Not prepared</small>:cantrip||mastery?<button onClick={()=>apply(p,"Cast "+s.name)}>Cast</button>:<>
        {slots.length>0&&<>
         <select aria-label={s.name+" slot"} value={chosen} onChange={e=>chooseRank({...rankChoice,[key]:+e.target.value})}>
-        {slots.map(t=><option key={t} value={t}>Level {t} · {remaining(slotKey(t),spells.slots[t-1])} left</option>)}</select>
-        <button disabled={!remaining(slotKey(chosen),spells.slots[chosen-1])} onClick={()=>apply(spend(p,slotKey(chosen)),"Cast "+s.name+" · level "+chosen)}>Cast</button>
+        {slots.map(t=><option key={t} value={t}>{slotLabel(t)} · {remaining(slotKey(t),counts[t-1])} left</option>)}</select>
+        <button disabled={!remaining(slotKey(chosen),counts[chosen-1])} onClick={()=>apply(spend(p,slotKey(chosen)),"Cast "+s.name+" · "+slotLabel(chosen))}>Cast</button>
        </>}
        {!slots.length&&!noCost&&<small>No suitable slot</small>}
        {noCost&&<button disabled={!left} onClick={()=>apply(spend(p,key),"Cast "+s.name+" without a slot")}>Free cast · {left}/{cap}</button>}
@@ -261,9 +267,9 @@ export default function PlaySheet(props:SheetProps){
    for(const key of Object.keys(spent)){
      if(key.startsWith("item:"))continue;
      const trait=list.find(t=>t.key===key);
-     if(long||key.includes("Signature Spells")||key.startsWith("slot:")&&ctx.base.row.name==="Warlock")delete spent[key];
+     if(long||key.includes("Signature Spells")||key.startsWith("pact:"))delete spent[key];
      else if(trait?.short){
-       if(ctx.base.row.edition===2024&&["Second Wind","Rage","Wild Shape","Channel Divinity"].includes(trait.name))spent[key]=Math.max(0,spent[key]-1);
+       if(ctx.base.row.edition===2024&&["Second Wind","Rage","Wild Shape","Channel Divinity"].some(n=>trait.name.endsWith(n)))spent[key]=Math.max(0,spent[key]-1);
        else delete spent[key];
      }
    }
@@ -272,7 +278,7 @@ export default function PlaySheet(props:SheetProps){
  const controls=<div className="folio-vitals">
    <div><button onClick={()=>open("Level up")} aria-label="Level up" disabled={down||saving||level>=20}><small>Level</small><b>{level}</b></button></div>
    <div><button onClick={()=>open("Armor Class")} aria-label="Armor Class" disabled={down||saving}><small>Armor Class</small><b>{ac.value??"—"}</b></button></div>
-   <div><button onClick={()=>open("Hit points")} aria-label="Hit points" disabled={down||saving||!max}><small>HP</small><b>{current}/{max||"—"}</b><small>{p.temp?"+"+p.temp+" temp":level+"d"+hp.die}</small></button></div>
+   <div><button onClick={()=>open("Hit points")} aria-label="Hit points" disabled={down||saving||!max}><small>HP</small><b>{current}/{max||"—"}</b><small>{p.temp?"+"+p.temp+" temp":hp.dice}</small></button></div>
  </div>;
  return <div className="class-step appearance review playing">
    <div className="folio-title"><h1>Character Sheet</h1>
@@ -297,7 +303,7 @@ export default function PlaySheet(props:SheetProps){
      {modal==="Hit points"?healthMenu:modal==="Armor Class"?<><p>{ac.text}</p>{equipment(true)}</>:modal==="Rest"?<div className="play-controls">
        <p>Short rests restore supported class resources and Pact Magic slots. Long rests restore HP, spell slots and tracked abilities, and clear temporary HP.</p>
        <button onClick={()=>rest(false)}>Short rest</button><button onClick={()=>rest(true)}>Long rest</button></div>:
-       <LevelUp {...props} close={close}/>}
+       <LevelUp {...props} session={{...session,state:p}} close={close}/>}
    </fieldset></Overlay>}
    {item&&!down&&<ItemEditor initial={item} close={close} save={value=>{
      const items=item.id?inv.items.map(i=>i.id===value.id?value:i):[...inv.items,value];

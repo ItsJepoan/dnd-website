@@ -1,3 +1,4 @@
+import {totalLevel,combinedSlots,type Track} from "./multiclass.ts";
 import type {Article,Row} from "./Compendium";
 import type {ClassDraft} from "./classRules.ts";
 import type {Origin} from "./originRules.ts";
@@ -5,7 +6,7 @@ import type {Origin} from "./originRules.ts";
 export type SpellPicks={spells:Record<string,string[]>;settings:Record<string,string>};
 export type SpellDraft={edition?:2014|2024;books?:Partial<Record<2014|2024,SpellPicks>>};
 export type SpellSource={row:Row;data:Article};
-export type SpellContext={catalog:Row[];base:SpellSource;sub?:SpellSource;race?:SpellSource;parent?:SpellSource;bg?:SpellSource;origin?:Origin;background?:Origin;training:ClassDraft;feats:Row[]};
+export type SpellContext={extra?:Track[];catalog:Row[];base:SpellSource;sub?:SpellSource;race?:SpellSource;parent?:SpellSource;bg?:SpellSource;origin?:Origin;background?:Origin;training:ClassDraft;feats:Row[]};
 export type SpellPool={key:string;label:string;count:number;options:Row[];chosen:Row[];prepare?:boolean};
 export type SpellGroup={key:string;name:string;notes:string[];grants:{name:string;row?:Row;enhancement:boolean}[];
   settings:{key:string;label:string;options:string[];value:string}[];pools:SpellPool[]};
@@ -15,7 +16,7 @@ const lists=(r:Row)=>r.classes?.split(", ")??[];
 const mental=["Intelligence","Wisdom","Charisma"];
 const classes=["Bard","Cleric","Druid","Sorcerer","Warlock","Wizard"];
 const number=(s?:string)=>parseInt(s||"")||0;
-export function spellPlan(ctx:SpellContext,draft:SpellPicks,modifiers:Record<string,number|undefined>={}){
+function classSpells(ctx:SpellContext,draft:SpellPicks,modifiers:Record<string,number|undefined>,character:number,secondary=false,pactLevel=0){
   const {base,sub,race,parent,bg,origin,background,training}=ctx;
   const {level,picks}=training;
   const name=base.row.name.replace(", Revised","");
@@ -48,7 +49,8 @@ export function spellPlan(ctx:SpellContext,draft:SpellPicks,modifiers:Record<str
   const extra=new Set<string>();
   const specialty=sub&&group(sub.row.id,sub.row.name);
   const third=sub&&["Arcane Trickster","Eldritch Knight"].includes(sub.row.name);
-  const thirdTable=third&&sub?Object.values(sub.data.tables??{}).find(t=>t[0].includes("1st")):undefined;
+  const profane=sub?.row.name==="Order of the Profane Soul";
+  const thirdTable=profane?sub.data.tables?.[0]:third&&sub?Object.values(sub.data.tables??{}).find(t=>t[0].includes("1st")):undefined;
   const progress=base.data.progression;
   const titles=thirdTable?.[0]??progress?.titles??[];
   const line=thirdTable?.find(r=>number(r[0])===level)??progress?.values[level-1]??[];
@@ -58,9 +60,13 @@ export function spellPlan(ctx:SpellContext,draft:SpellPicks,modifiers:Record<str
     return stat("Slot Level")===i+1?stat("Spell Slots"):number(line[at]);
   });
   const max=slots.findLastIndex(n=>n>0)+1;
-  const classList=third?"Wizard":name;
-  const casting=third?"INT":base.data.facts.Spellcasting;
+  const classList=profane?"Warlock":third?"Wizard":name;
+  const casting=profane?(picks["1:Hemocraft ability"]?.startsWith("Wisdom")?"WIS":"INT"):third?"INT":base.data.facts.Spellcasting;
   let cantrips=third?(level>=10?3:2):stat("Cantrips")||stat("Cantrips Known");
+  if(pactLevel&&(profane||name==="Warlock")){
+    main.notes.push("Pact Magic uses Warlock level "+pactLevel+" for slots and total cantrips, including one third of Blood Hunter levels.");
+    cantrips=profane?0:pactLevel>=10?4:pactLevel>=4?3:2;
+  }
   let prepared=stat("Prepared Spells")||stat("Spells Known");
   if(max&&!prepared&&casting){
     const modifier=modifiers[casting];
@@ -166,8 +172,8 @@ export function spellPlan(ctx:SpellContext,draft:SpellPicks,modifiers:Record<str
           if(mode==="Prestidigitation")grant(g,cantrip);
           else pool(g,"Replacement Wizard cantrip",1,r=>!rank(r)&&lists(r).includes("Wizard")&&r.name!==cantrip);
         }else if(cantrip)grant(g,cantrip);
-        if(level>=3)grant(g,entry[2]);
-        if(level>=5)grant(g,entry[3]);
+        if(character>=3)grant(g,entry[2]);
+        if(character>=5)grant(g,entry[3]);
         setting(g,"Spellcasting ability",mental);
       }
       for(const [i,[heading,text]] of source.data.blocks.entries()){
@@ -186,7 +192,7 @@ export function spellPlan(ctx:SpellContext,draft:SpellPicks,modifiers:Record<str
         for(const sentence of text.split(/[.\n]/)){
           if(!/\b(?:know|learn|cast|always have)\b/i.test(sentence)||/once you cast|after you cast|you can't|you can’t/i.test(sentence))continue;
           const at=sentence.match(/(\d+)(?:st|nd|rd|th) level|level (\d+)/i);
-          if(at&&Number(at[1]||at[2])>level)continue;
+          if(at&&Number(at[1]||at[2])>character)continue;
           const clean=sentence.replace(/[’]/g,"'").toLowerCase();
           for(const prefix of clean.matchAll(/\b(?:know|learn|cast|always have)(?: the| both| also)? /g)){
             let tail=clean.slice(prefix.index+prefix[0].length);
@@ -290,7 +296,7 @@ export function spellPlan(ctx:SpellContext,draft:SpellPicks,modifiers:Record<str
   for(const [key,id] of chosenFeats){
     const f=ctx.feats.find(r=>r.id===id);
     if(!f)continue;
-    const g=group(key+":"+id,(f.topic==="Epic boon"?"Epic boon":"Feat")+" · "+f.name);
+    const g=group((secondary?base.row.id+":":"")+key+":"+id,(f.topic==="Epic boon"?"Epic boon":"Feat")+" · "+f.name);
     feat(g,f.name,f.edition,picks[number(key)+":Ability bonus 1"]);
     if(!g.pools.length&&!g.grants.length&&!g.settings.length&&/magic|spell|mark of|arcane/i.test(f.name))
       g.notes.push("No specific spell grants are recorded for this entry. Check its compendium description.");
@@ -322,6 +328,19 @@ export function spellPlan(ctx:SpellContext,draft:SpellPicks,modifiers:Record<str
   }else pool(main,stat("Spells Known")?"Known spells":"Prepared spells",prepared-secrets,legal,name==="Wizard");
   if(secrets)pool(main,"Magical Secrets",secrets,r=>rank(r)<=max);
   main.pools.push(...regular);
+  return {groups,slots,casting,prepared,cantrips,profane,third:!!third,name,level,max};
+}
+export function spellPlan(ctx:SpellContext,draft:SpellPicks,modifiers:Record<string,number|undefined>={}){
+  const character=totalLevel(ctx),modern=ctx.base.row.edition===2024;
+  const tracks=[ctx,...ctx.extra??[]];
+  const soul=tracks.find(c=>c.sub?.row.name==="Order of the Profane Soul");
+  const warlock=tracks.find(c=>c.base.row.name==="Warlock");
+  const pactLevel=soul&&warlock?warlock.training.level+Math.floor(soul.training.level/3):0;
+  const parts=tracks.map((c,i)=>classSpells(i?{...c,feats:ctx.feats,catalog:ctx.catalog}:ctx,draft,modifiers,character,!!i,pactLevel));
+  const combined=combinedSlots(parts,modern);
+  const {slots,pact,effective}=parts.length===1&&!parts[0].profane?{slots:parts[0].slots,pact:[],effective:undefined}:combined;
+  const groups=parts.flatMap(p=>p.groups);
+  const {casting,prepared,cantrips}=parts[0];
   const taken=new Set(groups.flatMap(g=>g.grants.filter(s=>!s.enhancement).map(s=>canonical(s.name))));
   const book=new Set<string>();
   const alwaysPrepared=new Set<string>();
@@ -349,7 +368,7 @@ export function spellPlan(ctx:SpellContext,draft:SpellPicks,modifiers:Record<str
     for(const grant of g.grants)record(grant.name,grant.row,g.name);
     for(const p of g.pools)for(const r of p.chosen)record(r.name,r,g.name+" · "+p.label);
   }
-  return {groups,slots,casting,prepared,cantrips,all:[...all.values()].sort((a,b)=>(a.row?rank(a.row):10)-(b.row?rank(b.row):10)||a.name.localeCompare(b.name))};
+  return {groups,slots,pact,effective,parts,casting,prepared,cantrips,all:[...all.values()].sort((a,b)=>(a.row?rank(a.row):10)-(b.row?rank(b.row):10)||a.name.localeCompare(b.name))};
 }
 
 export function hasSpells(group:SpellGroup){

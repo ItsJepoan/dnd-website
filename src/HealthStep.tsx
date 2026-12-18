@@ -4,18 +4,18 @@ import type {SpellContext} from "./spellRules";
 import "./review.css";
 
 export function HealthBreakdown({plan,roll}:{plan:ReturnType<typeof healthPlan>;roll?:(level:number)=>void}){
-  const {die,levels,con,bonus,extra,once,total,state}=plan;
+  const {levels,con,bonus,extra,once,total,state}=plan;
   return <>
     <div className="trait-grid">
       <div><small>Maximum HP</small><strong>{total??"Pending"}</strong></div>
-      <div><small>Hit dice</small><strong>{levels.length}d{die}</strong></div>
+      <div><small>Hit dice</small><strong>{plan.dice}</strong></div>
       <div><small>CON per level</small><strong>{con===undefined?"—":signed(con)}</strong></div>
       {Object.entries(bonus).map(([name,n])=><div key={name}><small>{name}</small><strong>+{n} per level</strong></div>)}
       {!!once&&<div><small>Boon of Fortitude</small><strong>+{once}</strong></div>}
     </div>
     {con===undefined&&<p className="origin-note">Set Constitution in Step 7 to calculate your maximum HP. You can still roll now.</p>}
-    <div className="hp-lines">{levels.map(({level,value,gain})=><div key={level}>
-      <strong>Level {level}</strong>
+    <div className="hp-lines">{levels.map(({level,value,gain,name,size})=><div key={level}>
+      <strong>Level {level} · {name} d{size}</strong>
       <span>{level===1?"Max":state.method} {value??"—"} · CON {con===undefined?"—":signed(con)}{extra?" · Bonus +"+extra:""}</span>
       <b>{gain?"+"+gain+" HP":"—"}</b>
       {level>1&&roll&&state.method==="Rolled"&&<button aria-label={(value?"Reroll":"Roll")+" level "+level} onClick={()=>roll(level)}><Dices size={16}/>{value?"Reroll":"Roll"}</button>}
@@ -28,15 +28,15 @@ export default function HealthStep({ctx,con,health,save,go}:{ctx:SpellContext;co
   const {die,state,missing,levels}=plan;
   function roll(level?:number){
     const rolls={...state.rolls};
-    for(const l of levels)if(l.level>1&&(level===l.level||(!level&&!l.value)))rolls[l.level]=1+rollDie(die);
+    for(const l of levels)if(l.level>1&&(level===l.level||(!level&&!l.value)))rolls[l.level]=1+rollDie(l.size);
     save({...state,rolls});
   }
   return <div className="class-step magic">
-    <div className="class-bar"><div><small>Step 7b · {ctx.base.row.name} {levels.length}</small><h1>Hit Points</h1></div>
+    <div className="class-bar"><div><small>Step 7b · Level {levels.length}</small><h1>Hit Points</h1></div>
       <button onClick={()=>go("abilities")}>← Abilities & Skills</button></div>
     <p>Level 1 starts with the maximum on your d{die}. Add your Constitution modifier at every level, with a minimum gain of 1 HP.</p>
     {levels.length>1&&<div className="magic-switch">
-      {(["Rolled","Fixed"] as const).map(method=><button key={method} aria-pressed={method===state.method} onClick={()=>save({...state,method})}>{method==="Fixed"?"Fixed · "+plan.fixed:"Rolled · d"+die}</button>)}
+      {(["Rolled","Fixed"] as const).map(method=><button key={method} aria-pressed={method===state.method} onClick={()=>save({...state,method})}>{ctx.extra?.length?method:method==="Fixed"?"Fixed · "+plan.fixed:"Rolled · d"+die}</button>)}
       {!!missing&&<button onClick={()=>roll()}><Dices size={18}/>Roll remaining ({missing})</button>}
     </div>}
     <HealthBreakdown plan={plan} roll={roll}/>

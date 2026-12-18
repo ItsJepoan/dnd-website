@@ -1,3 +1,4 @@
+import {gains,keyName} from "./multiclass.ts";
 import type { Article, Row } from "./Compendium";
 
 export type ClassDraft = {specialization?:{id:string;picks:Record<string,string>};level:number; picks:Record<string,string>};
@@ -51,7 +52,7 @@ export function eligible(feat:Row, level:number, previous:string[], facts:Articl
   });
 }
 
-export function classPlan(row:Row,article:Article,rows:Row[],draft:ClassDraft,rules:Rules,proficiencies:string[]=[],bonusSkills:string[]=[]){
+export function classPlan(row:Row,article:Article,rows:Row[],draft:ClassDraft,rules:Rules,proficiencies:string[]=[],bonusSkills:string[]=[],secondary=false,at:number[]=[],knownExpert:string[]=[]){
   const {name,edition}=row, modern=edition===2024;
   const sources=rows.filter(r=>allowed(r,rules)&&(r.section==="Feats"||r.section==="Subclasses"))
     .map(r=>rules.edition==="mixed"&&!r.title.includes(String(r.edition))?{...r,title:r.title+" ("+r.edition+")"}:r)
@@ -60,7 +61,7 @@ export function classPlan(row:Row,article:Article,rows:Row[],draft:ClassDraft,ru
   const subclassLevel=modern?3:subclass2014[name]??3;
   const features:Feature[]=[];
   const picks:ClassDraft["picks"]={};
-  const trained:string[]=[...new Set(proficiencies)],expert:string[]=[],prior:string[]=[];
+  const trained:string[]=[...new Set(proficiencies)],expert:string[]=[...knownExpert],prior:string[]=[];
   const rites:string[]=[],curses:string[]=[];
   const {facts,progression}=article;
   const value=(level:number,title:string)=>Number(progression?.values[level-1]?.[progression.titles.indexOf(title)])||0;
@@ -81,13 +82,13 @@ export function classPlan(row:Row,article:Article,rows:Row[],draft:ClassDraft,ru
       if(choice)used.push(choice.name);
     }
   }
-  const core=feature(1,"Core "+name+" Traits",[facts.Tools&&facts.Tools!=="None"?"Tools · "+facts.Tools:"", "Skills · "+facts["Skill choices"],"Saving throws · "+facts["Saving throws"]].filter(Boolean).join("\n"));
-  if(name==="Bard")multiple(core,"Musical instrument",3,instruments);
+  const core=feature(1,"Core "+name+" Traits",secondary?gains(name,modern):[facts.Tools&&facts.Tools!=="None"?"Tools · "+facts.Tools:"", "Skills · "+facts["Skill choices"],"Saving throws · "+facts["Saving throws"]].filter(Boolean).join("\n"));
+  if(name==="Bard")multiple(core,"Musical instrument",secondary?1:3,instruments);
   if(name==="Blood Hunter")core("Hemocraft ability",options(["Intelligence","Wisdom (DM permission)"]));
-  if(name==="Monk")multiple(core,"Tool or instrument",1,[...artisan,...instruments]);
-  if(name==="Artificer")multiple(core,"Artisan’s tools",1,artisan.filter(s=>s!=="Tinker’s Tools"));
+  if(!secondary&&name==="Monk")multiple(core,"Tool or instrument",1,[...artisan,...instruments]);
+  if(!secondary&&name==="Artificer")multiple(core,"Artisan’s tools",1,artisan.filter(s=>s!=="Tinker’s Tools"));
   const skillText=facts["Skill choices"];
-  const count=/four|4/i.test(skillText)?4:/three|3/i.test(skillText)?3:2;
+  const count=secondary?(modern&&name==="Artificer"||["Bard","Rogue","Ranger"].includes(keyName(name))?1:0):/four|4/i.test(skillText)?4:/three|3/i.test(skillText)?3:2;
   multiple(core,"Skill proficiency",count,skills.filter(s=>/any/i.test(skillText)||skillText.includes(s)),trained);
   const blocks=article.blocks.flatMap(([heading,body])=>{
     const match=heading.match(/^Levels? ([\d, ]+) · (.+)$/);
@@ -137,7 +138,7 @@ export function classPlan(row:Row,article:Article,rows:Row[],draft:ClassDraft,ru
       if(title==="Ability Score Improvement"||title==="Epic Boon"){
         const caster=blocks.some(b=>/^(Spellcasting|Pact Magic)$/.test(b.title)&&b.levels[0]<=level);
         const style=modern&&blocks.some(b=>b.title==="Fighting Style"&&b.levels[0]<=level);
-        const pool=feats.filter(f=>eligible(f,level,prior,facts,caster,style));
+        const pool=feats.filter(f=>eligible(f,at[level-1]??level,prior,facts,caster,style));
         const choice=add("Improvement or feat",[{id:"asi",name:"Ability Score Improvement"},...pool.sort((a,b)=>Number(b.topic==="Epic boon")-Number(a.topic==="Epic boon"))]);
         if(choice?.id==="asi"){
           const mode=add("Increase",options(["One ability by 2","Two abilities by 1"]));

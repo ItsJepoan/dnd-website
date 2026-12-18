@@ -1,3 +1,4 @@
+import {classes,totalLevel} from "./multiclass";
 import {lazy,Suspense} from "react";
 import type {Session} from "./PlaySheet";
 const PlaySheet=lazy(()=>import("./PlaySheet"));
@@ -51,10 +52,15 @@ export default function ReviewStep({savedPlay,session,action,identity,ctx,rows,r
   const speed=origin?.lineage==="Wood Elf"&&race?.row.edition===2024?"35 feet":facts.Speed;
   const overview:Record<string,string>={
     "Maximum HP":String(hp.total??"Pending"),"Armor Class":String(ac.value??"—"),"Initiative":initiative===undefined?"—":signed(initiative),
-    "Hit dice":training.level+"d"+hp.die,"Proficiency":signed(pb),"Base speed":speed||"—",
+    "Hit dice":hp.dice,"Proficiency":signed(pb),"Base speed":speed||"—",
     ...Object.fromEntries(["Perception","Insight","Investigation"].map(k=>["Passive "+k,String(skills.find(s=>s.name===k)?.passive??"—")]))
   };
-  if(groups.length&&spells.casting)Object.assign(overview,{"Casting ability":spells.casting,"Spell save DC":cast===undefined?"—":8+pb+cast,"Spell attack":cast===undefined?"—":signed(pb+cast)});
+  if(ctx.extra?.length){
+    for(const p of spells.parts){
+      const m=mods[p.casting];
+      if(p.max&&m!==undefined)overview[p.name+" · "+p.casting]="DC "+(8+pb+m)+" · Attack "+signed(pb+m);
+    }
+  }else if(groups.length&&spells.casting)Object.assign(overview,{"Casting ability":spells.casting,"Spell save DC":cast===undefined?"—":8+pb+cast,"Spell attack":cast===undefined?"—":signed(pb+cast)});
   function section(n:number,title:string,content:ReactNode){
     return <section><div className="class-bar"><h2>{title}</h2>{edit&&<button aria-label={"Edit "+(n===9?"appearance":title)} onClick={()=>edit(n)}>Edit</button>}</div>{content}</section>
   }
@@ -67,11 +73,11 @@ export default function ReviewStep({savedPlay,session,action,identity,ctx,rows,r
     <div className="sheet-folio">
       <div className="folio-hero">
         <div className="folio-character">{identity}
-          <div className="folio-origin"><strong>{base.row.name} · {base.row.edition}</strong>
+          <div className="folio-origin"><strong>{ctx.extra?.length?classes(ctx).map(c=>c.base.row.name+" "+c.training.level).join(" / "):base.row.name} · {base.row.edition}</strong>
           <span>{[sub?.row.name,origin?.lineage||race?.row.name,bg?.row.name].filter(Boolean).join(" · ")}</span></div>
         </div>
         {controls??<div className="folio-vitals">
-          <div><small>Level</small><b>{training.level}</b></div>
+          <div><small>Level</small><b>{totalLevel(ctx)}</b></div>
           <div><small>Armor Class</small><b>{overview["Armor Class"]}</b></div>
           <div><small>Max HP</small><b>{hp.total??"—"}</b><small>{overview["Hit dice"]}</small></div>
         </div>}
@@ -97,7 +103,11 @@ export default function ReviewStep({savedPlay,session,action,identity,ctx,rows,r
       {progress&&<Facts entries={Object.fromEntries(progress.titles.map((title,i)=>[title,progress.values[training.level-1][i]]))}/>}
     </>)}
     {section(4,"Class Traits",<Features features={plan.features} picks={plan.picks}/>)}
-    {training.level>=3&&section(5,"Subclass",sub&&spec?<><h3>{sub.row.name} · {sub.row.title}</h3><Features features={spec.features} picks={spec.picks}/></>:"No selection")}
+    {(sub||training.level>=3)&&section(5,"Subclass",sub&&spec?<><h3>{sub.row.name} · {sub.row.title}</h3><Features features={spec.features} picks={spec.picks}/></>:"No selection")}
+    {result.others.map(({c,plan,spec})=><section key={c.id}><h2>{c.base.row.name} · Level {c.training.level}</h2>
+      <Features features={plan.features} picks={plan.picks}/>
+      {spec&&<><h3>{c.sub?.row.name}</h3><Features features={spec.features} picks={spec.picks}/></>}
+    </section>)}
   </>;
   const origins=<>
     {section(2,"Species / Race",race?<>{origin?.lineage&&<h3>{origin.lineage}</h3>}{selections(origin?.picks)}{parent&&<Source source={parent}/>}<Source source={race}/></>:"No selection")}
@@ -117,7 +127,7 @@ export default function ReviewStep({savedPlay,session,action,identity,ctx,rows,r
     </>)}
     {!!groups.length&&section(8,"Spells",<>
       <h3>{ctx.catalog[0]?.edition} spells · {spells.all.length} total</h3>
-      <div className="level-stats">{spells.slots.map((n,i)=>n>0&&<span key={i}>Level {i+1} · {n} slots</span>)}</div>
+      <div className="level-stats">{spells.pact.map((n,i)=>n>0&&<span key={"p"+i}>Pact L{i+1} × {n}</span>)}{spells.slots.map((n,i)=>n>0&&<span key={i}>Level {i+1} · {n} slots</span>)}</div>
       {groups.map(g=><div key={g.key}><h3>{g.name}</h3>
         <Facts entries={Object.fromEntries([...g.settings.map(s=>[s.label,s.value||"Not chosen"]),...g.pools.map(p=>[p.label+" "+p.chosen.length+"/"+p.count,p.chosen.map(r=>r.name).join(", ")||"Not chosen"])])}/>
         {g.grants.length>0&&<p>Granted · {g.grants.map(s=>s.name).join(", ")}</p>}

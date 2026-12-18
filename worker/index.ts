@@ -142,6 +142,16 @@ app.put("/api/builds/:id",requireSession,async c=>{
   try{body=JSON.parse(new TextDecoder().decode(bytes))}catch{return c.json({error:"Invalid sheet"},400)}
   const input=builderInput.safeParse(body);
   if(!input.success)return c.json({error:"Check the character name and selections."},400);
+  if(input.data.extra?.length){
+    const ids=[input.data.classId,...input.data.extra.map(c=>c.id)];
+    const {results}=await c.env.dnd_content.prepare(
+      "SELECT edition,name,source FROM article WHERE section='Classes' AND id IN ("+ids.map(()=>"?").join(",")+")"
+    ).bind(...ids).all<{edition:number;name:string;source:string}>();
+    const {edition,noUA}=input.data.rules;
+    if(results.length!==ids.length||new Set(results.map(r=>r.name.replace(", Revised",""))).size!==ids.length||
+      results.some(r=>r.edition!==results[0].edition||edition!=="mixed"&&edition!==r.edition||noUA&&r.source==="UA"))
+      return c.json({error:"Choose distinct classes from your starting edition."},400);
+  }
   const db=c.env.dnd_players;
   await db.batch(sheetStatements(db,c.get("user").id,id,input.data));
   return c.json({id});

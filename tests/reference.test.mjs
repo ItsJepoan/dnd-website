@@ -625,3 +625,74 @@ test("Skill totals include Expertise or Jack of All Trades",()=>{
   assert.equal(groups[1].skills.find(s=>s.name==="Stealth").value,9);
   assert.equal(groups[1].skills.find(s=>s.name==="Acrobatics").value,4);
 });
+
+import {prerequisite,totalLevel,keyName} from "../src/multiclass.ts";
+test("multiclass prerequisites use final scores, including AND and OR requirements",()=>{
+ const stats=["STR","DEX","INT","WIS","CHA"].map((code,i)=>({code,total:i===0?12:13,modifier:1}));
+ for(const name of ["Fighter","Ranger","Monk","Blood Hunter","Artificer"])assert.ok(prerequisite(name,stats).ok);
+ for(const name of ["Paladin","Barbarian"])assert.ok(!prerequisite(name,stats).ok);
+});
+test("all ordered class pairs within each edition preserve separate limits, HP and training",()=>{
+ const list=classRows.filter(r=>r.section==="Classes");
+ const scores={method:"Manual",base:{STR:14,DEX:14,CON:14,INT:14,WIS:14,CHA:14}};
+ let pairs=0;
+ for(const a of list)for(const b of list){
+   if(a.edition!==b.edition||keyName(a.name)===keyName(b.name))continue;
+   const ctx=spellContext(a.name,a.source,3);
+   ctx.catalog=[];
+   const base=source("Classes",b.name,b.source);
+   ctx.extra=[{base,id:b.id,training:{level:2,picks:{}},at:[3,5]}];
+   const plan=spellPlan(ctx,emptyBook,{CHA:2,INT:2,WIS:2});
+   const hp=healthPlan(ctx,2,{classId:a.id,method:"Fixed",rolls:{}});
+   const die=Number(base.data.facts["Hit die"].match(/d(\d+)/i)[1]);
+   assert.equal(hp.total,hp.die+2*hp.fixed+die+2+10);
+   assert.equal(totalLevel(ctx),5);
+   const result=checks(ctx,totals(ctx,scores),classRows,{edition:"mixed",noUA:false});
+   assert.equal(result.pb,3);
+   assert.equal(result.others[0].plan.features[0].fields.filter(f=>f.label.startsWith("Skill proficiency")).length,
+     ["Bard","Rogue","Ranger"].includes(keyName(b.name))||b.name==="Artificer"&&b.edition===2024?1:0);
+   assert.equal(plan.parts.length,2);
+   assert.equal(plan.parts[1].level,2);
+   assert.equal(plan.pact.some(Boolean),[a.name,b.name].includes("Warlock"));
+   pairs++;
+ }
+ assert.equal(pairs,364);
+});
+test("shared slots use edition rounding while separate lists stay capped",()=>{
+ for(const [book,n] of [["PHB",4],["XPHB",5]]){
+   const ctx=spellContext("Wizard",book,3);
+   const base=source("Classes","Paladin",book);
+   ctx.extra=[{base,id:base.row.id,training:{level:3,picks:{}},at:[4,5,6]}];
+   const plan=spellPlan(ctx,emptyBook,{INT:3,CHA:3});
+   assert.equal(plan.effective,n);
+   assert.equal(plan.slots[2],book==="PHB"?0:2);
+   assert.deepEqual(plan.parts.map(p=>p.max),[2,1]);
+   for(const p of plan.parts)for(const pool of p.groups[0].pools)
+     assert.ok(pool.options.every(r=>rank(r)<=p.max));
+ }
+});
+
+test("Eldritch Knight and Arcane Trickster contribute thirds and use separate lists",()=>{
+ for(const book of ["PHB","XPHB"]){
+   const ctx=spellContext("Fighter",book,6);
+   ctx.sub=source("Subclasses","Eldritch Knight",book);
+   const base=source("Classes","Rogue",book);
+   ctx.extra=[{base,id:base.row.id,training:{level:3,picks:{}},at:[7,8,9],sub:source("Subclasses","Arcane Trickster",book)}];
+   const plan=spellPlan(ctx,emptyBook,{INT:2});
+   assert.equal(plan.effective,3);
+   assert.deepEqual(plan.slots.slice(0,3),[4,2,0]);
+   assert.deepEqual(plan.parts.map(p=>p.max),[1,1]);
+ }
+});
+
+test("Warlock and Profane Soul share Pact Magic alongside long-rest slots",()=>{
+ const ctx=spellContext("Warlock","PHB",2);
+ const base=source("Classes","Blood Hunter","DDB");
+ const wizard=source("Classes","Wizard","PHB");
+ ctx.extra=[{base,id:base.row.id,training:{level:6,picks:{}},at:[3,4,5,6,7,8],sub:source("Subclasses","Order of the Profane Soul","DDB")},
+   {base:wizard,id:wizard.row.id,training:{level:1,picks:{}},at:[9]}];
+ const plan=spellPlan(ctx,emptyBook,{INT:3,CHA:2});
+ assert.deepEqual(plan.pact.slice(0,3),[0,2,0]);
+ assert.deepEqual(plan.slots.slice(0,3),[2,0,0]);
+ assert.equal(plan.parts[0].cantrips+plan.parts[1].cantrips,3);
+});

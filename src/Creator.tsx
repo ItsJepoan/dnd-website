@@ -80,7 +80,7 @@ function Preview({row,lineage,close,add}:{row:Row;lineage?:string;close:()=>void
   </Overlay>
 }
 
-export type Draft={play?:Play;health?:Health;profile?:Profile;scores?:Scores;magic?:SpellDraft;inventory?:Inventory;origin?:Origin;background?:Origin;name:string; image:string; classId?:string; training?:ClassDraft; rules?:Rules};
+export type Draft={extra?:import("./multiclass").Extra[];play?:Play;health?:Health;profile?:Profile;scores?:Scores;magic?:SpellDraft;inventory?:Inventory;origin?:Origin;background?:Origin;name:string; image:string; classId?:string; training?:ClassDraft; rules?:Rules};
 const defaults:Rules={edition:"mixed",noUA:false};
 const modes=[
   [2024,"2024 Only","5.5e Core Rules and 2024 character options."],
@@ -175,6 +175,19 @@ export default function Creator({user,initial,sheet,readOnly=false}:{readOnly?:b
   }
   function update(change:Partial<Draft>){
     const next={...latest.current,...change};
+    if(next.extra?.length){
+      if(next.classId!==latest.current.classId){
+        if(!window.confirm("Changing your starting class removes additional classes and their hit dice. Continue?"))return;
+        next.extra=undefined;
+      }
+      else if(next.training?.level!==latest.current.training?.level){
+        window.alert("Remove additional classes in Review before changing your starting level.");
+        return;
+      }else if(change.rules&&next.extra.some(c=>data?.some(r=>r.id===c.id&&!allowed(r,change.rules!)))){
+        window.alert("Remove excluded classes in Review before changing sources.");
+        return;
+      }
+    }
     latest.current=next;
     setDraft(next);
     try {sessionStorage.setItem(key,JSON.stringify(next));warn(false)} catch {warn(true)}
@@ -258,7 +271,7 @@ export default function Creator({user,initial,sheet,readOnly=false}:{readOnly?:b
     {readOnly&&!selected?<p role="status">{failed||data?"Unable to load this character’s class.":"Loading character…"}</p>:
     selected&&screen==="appearance"?<AppearanceStep profile={draft.profile} background={draft.background?.id}
       save={fn=>update({profile:fn(latest.current.profile??{fields:{},pictures:[]})})} go={target=>{navigate(target);window.scrollTo(0,0)}}/>:
-    selected&&data&&(screen==="abilities"||screen==="health"||screen==="spells"||screen==="review")?<MagicSteps savedPlay={draft.play} session={readOnly?{state:draft.play,books:draft.magic?.books,save:savePlay,saving,message}:undefined} action={action} identity={identity} health={draft.health} profile={draft.profile} inventory={draft.inventory} edit={readOnly?undefined:go} screen={screen} base={selected} rows={data} origin={draft.origin}
+    selected&&data&&(screen==="abilities"||screen==="health"||screen==="spells"||screen==="review")?<MagicSteps extra={draft.extra} savedPlay={draft.play} session={readOnly?{state:draft.play,books:draft.magic?.books,save:savePlay,saving,message}:undefined} action={action} identity={identity} health={draft.health} profile={draft.profile} inventory={draft.inventory} edit={readOnly?undefined:go} screen={screen} base={selected} rows={data} origin={draft.origin}
       background={draft.background} training={draft.training??{level:1,picks:{}}} rules={rules} magic={draft.magic} scores={draft.scores}
       update={update} go={target=>{navigate(target);window.scrollTo(0,0)}}/>:
     selected&&data&&screen==="equipment"?<EquipmentStep row={selected} rows={data} origin={draft.origin} background={draft.background}
@@ -268,7 +281,7 @@ export default function Creator({user,initial,sheet,readOnly=false}:{readOnly?:b
       rows={data.filter(r=>allowed(r,rules))} label="Background" value={draft.background} mix={rules.edition==="mixed"}
       other={data.find(r=>r.id===draft.origin?.id)?.edition} save={background=>update({background})} preview={setAncestry}
       next={()=>{navigate("traits");window.scrollTo(0,0)}}/>:
-    selected&&data&&screen==="origin"?<OriginStep level={draft.training?.level??1} key={draft.origin?.id+":"+draft.origin?.lineage}
+    selected&&data&&screen==="origin"?<OriginStep level={(draft.training?.level??1)+(draft.extra??[]).reduce((n,c)=>n+c.training.level,0)} key={draft.origin?.id+":"+draft.origin?.lineage}
       rows={data.filter(r=>allowed(r,rules))} label={originLabel(draft)} value={draft.origin} mix={rules.edition==="mixed"}
       other={data.find(r=>r.id===draft.background?.id)?.edition} save={origin=>update({origin})} preview={setAncestry}
       next={()=>{navigate("background");window.scrollTo(0,0)}}/>:
