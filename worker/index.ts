@@ -1,3 +1,4 @@
+import {social} from "./campaigns.js";
 import {deleteQueries,cardQuery,builderInput,readSheet,sheetStatements} from "./builder.js";
 import { Hono, type MiddlewareHandler } from "hono";
 import { createAuth, type AuthSession } from "./auth/index.js";
@@ -40,6 +41,9 @@ const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
+app.use("/api/social/*",requireSession);
+app.route("/api/social",social);
+
 // Return only the fields displayed in the dashboard. Treat search text literally.
 app.get("/api/admin/accounts", requireSession, requireAdmin, async (c) => {
   const parsed = z
@@ -56,7 +60,7 @@ app.get("/api/admin/accounts", requireSession, requireAdmin, async (c) => {
   const [rows, count] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
-        "SELECT id, name, email, role, banned FROM user" +
+        "SELECT id, name, email, role, banned, EXISTS(SELECT 1 FROM dm_perk WHERE user_id=user.id) AS dm FROM user" +
           where +
           " ORDER BY email LIMIT 10 OFFSET ?",
       )

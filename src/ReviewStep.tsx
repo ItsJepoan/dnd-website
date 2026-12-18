@@ -46,7 +46,7 @@ export default function ReviewStep({savedPlay,session,action,identity,ctx,rows,r
   const spells=spellPlan(ctx,book,mods);
   const groups=spells.groups.filter(hasSpells);
   const hp=healthPlan(ctx,mods.CON,health);
-  const effects=session?.state?.effects??[];
+  const effects=session?.state?.effects??(!edit?savedPlay?.effects:undefined)??[];
   if(hp.total)hp.total+=aidBonus(effects);
   const ac=defense(ctx,mods,inventory,(session?.state??savedPlay)?.removed,effects);
   const result=checks(ctx,stats,rows,rules,effects);
@@ -85,7 +85,7 @@ export default function ReviewStep({savedPlay,session,action,identity,ctx,rows,r
         {controls??<div className="folio-vitals">
           <div><small>Level</small><b>{totalLevel(ctx)}</b></div>
           <div><small>Armor Class</small><b>{overview["Armor Class"]}</b></div>
-          <div><small>Max HP</small><b>{hp.total??"—"}</b><small>{overview["Hit dice"]}</small></div>
+          <div><small>{edit?"Max HP":savedPlay?.fails===3?"Dead":"HP"}</small><b>{!edit&&hp.total?Math.max(0,hp.total-(savedPlay?.damage??0))+"/":""}{hp.total??"—"}</b><small>{overview["Hit dice"]}</small></div>
         </div>}
       </div>
       <div className="folio-defense">{ac.text}</div>

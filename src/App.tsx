@@ -1,11 +1,15 @@
-import { useEffect, useState } from "react";
-import { Users, BookOpen, Shield, CircleUserRound, ChevronDown, LogOut } from "lucide-react";
+import "./campaigns.css";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Bell, Users, BookOpen, Shield, CircleUserRound, ChevronDown, LogOut } from "lucide-react";
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import { authClient } from "./auth-client";
 import Login from "./Login";
 import Administration from "./Administration";
 import Settings from "./Settings";
 import Library from "./Library";
+
+import {useSocial,incoming,invited,refreshParty,type Social} from "./social";
+const Campaigns=lazy(()=>import("./Campaigns"));
 
 function App() {
   return <BrowserRouter><Layout /></BrowserRouter>;
@@ -55,14 +59,55 @@ function Account({ user }: { user: User }) {
   );
 }
 
+function SocialMenus({user,social,count}:{user:User;social:{data?:Social;failed?:boolean};count:number}){
+  const [active,setActive]=useState("");
+  const location=useLocation();
+  useEffect(()=>{
+    for(const id of ["friends","notifications"]){
+      const panel=document.getElementById(id);
+      if(location.state?.menu===id)panel?.showPopover();
+      else if(panel?.matches(":popover-open"))panel.hidePopover();
+    }
+  },[location]);
+  return <>{(["friends","notifications"] as const).map(id=>{
+    const friends=id==="friends";
+    const title=friends?"Friends":"Notifications";
+    return <div key={id}>
+      <button popoverTarget={id} title={title} aria-label={friends?title:title+" · "+count+" pending"}
+        className="relative p-2 text-amber-200">
+        {friends?<Users size={20}/>:<Bell size={20}/>}
+        {!friends&&count>0&&<span className="absolute -top-1 -right-1 rounded-full bg-red-700 px-1.5 text-xs text-white">{count}</span>}
+      </button>
+      <div id={id} popover="auto" className="social-menu" aria-label={title} role="region"
+        onToggle={e=>{
+          const panel=e.currentTarget;
+          if(panel.matches(":popover-open")){
+            setActive(id);refreshParty();
+            const top=panel.previousElementSibling!.getBoundingClientRect().bottom+8;
+            panel.style.setProperty("--menu-top",top+"px");
+          }else setActive(previous=>previous===id?"":previous);
+        }}>
+        {active===id&&<Suspense fallback={<p>Loading…</p>}>
+          <Campaigns user={user} social={social.data} failed={social.failed} notifications={!friends} friendList={friends}/>
+        </Suspense>}
+      </div>
+    </div>;
+  })}</>;
+}
+
 function Layout() {
   const { data, isPending, error, refetch } = authClient.useSession();
   const { pathname, search } = useLocation();
   const user = data?.user;
+  const social=useSocial<Social>(user&&!user.mustChangePassword?"/api/social/state?viewer="+encodeURIComponent(user.id):"");
+  useEffect(()=>{
+    if(pathname==="/campaigns")refreshParty();
+  },[pathname,search]);
+  const count=social.data?(social.data.shares?.length??0)+social.data.people.filter(incoming).length+social.data.campaigns.filter(invited).length:0;
   const admin = user?.role === "admin";
   const params = new URLSearchParams(search);
   const next = params.get("next");
-  const destination = next === "/admin" || next === "/settings" || next?.startsWith("/dashboard?")
+  const destination = next === "/admin" || next === "/settings" || next?.startsWith("/dashboard?") || next==="/notifications" || next==="/friends" || next==="/campaigns" || next?.startsWith("/campaigns?")
     ? next : "/dashboard";
   const login = pathname === "/login" || pathname === "/login/";
 
@@ -73,11 +118,14 @@ function Layout() {
     return () => clearTimeout(timer);
   }, [data, refetch]);
 
-  function protectedPage(path: "/dashboard" | "/admin" | "/settings") {
+  function protectedPage(path: "/dashboard" | "/admin" | "/settings" | "/campaigns") {
     if (!user) {
-      const target = path === "/dashboard" && search ? encodeURIComponent(path + search) : path;
+      const target = (path === "/dashboard" || path==="/campaigns") && search ? encodeURIComponent(path + search) : path;
       return <Navigate replace to={"/login?next=" + target + (wasSignedIn ? "&expired=1" : "")} />;
     }
+    if(path==="/campaigns")return <Suspense fallback={<p>Loading…</p>}>
+      <Campaigns key={user.id+path+search} user={user} social={social.data} failed={social.failed} notifications={false} friendList={false}/>
+    </Suspense>;
     if (path === "/settings" && data) return <Settings key={user.id} session={data} />;
     const adminOnly = path === "/admin";
     if (adminOnly && !admin) return <Notice title="Access denied" message="This page requires an administrator account." />;
@@ -97,11 +145,15 @@ function Layout() {
             D&D Character Creator
           </Link>
           {user ? <>
-            {!user.mustChangePassword && <nav aria-label="Main" className="order-last flex w-full gap-6 text-sm md:order-none md:mr-auto md:ml-8 md:w-auto">
+            {!user.mustChangePassword && <nav aria-label="Main" className="order-last flex flex-wrap w-full gap-x-4 gap-y-2 text-sm md:order-none md:mr-auto md:ml-8 md:w-auto">
               <NavLink to="/dashboard">Dashboard</NavLink>
+              <NavLink to="/campaigns">Campaigns</NavLink>
               {admin && <NavLink to="/admin">Administration</NavLink>}
             </nav>}
-            <Account user={user} />
+            <div className="flex items-center gap-2">
+              {!user.mustChangePassword&&<SocialMenus key={user.id} user={user} social={social} count={count}/>}
+              <Account user={user} />
+            </div>
           </> : !login && !isPending && <Link className="action" to="/login">Sign in</Link>}
         </div>
       </header>
@@ -114,6 +166,9 @@ function Layout() {
             <Route path="/login" element={user ? <Navigate replace to={destination} />
               : <Login destination={destination} expired={params.has("expired")} />} />
             <Route path="/dashboard" element={protectedPage("/dashboard")} />
+            <Route path="/campaigns" element={protectedPage("/campaigns")} />
+            <Route path="/friends" element={<Navigate replace to="/dashboard" state={{menu:"friends"}}/>} />
+            <Route path="/notifications" element={<Navigate replace to="/dashboard" state={{menu:"notifications"}}/>} />
             <Route path="/admin" element={protectedPage("/admin")} />
             <Route path="/settings" element={protectedPage("/settings")} />
             <Route path="*" element={<Notice title="Page not found" message="This address doesn’t match a page." />} />

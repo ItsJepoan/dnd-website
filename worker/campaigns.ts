@@ -1,0 +1,172 @@
+import {Hono} from "hono";
+import {z} from "zod";
+import type {AuthSession} from "./auth/index.js";
+import {resolveCharacter} from "../shared/compendium.ts";
+import {creationStatements} from "./characters.ts";
+import {builderInput,decodeParts,sheetStatements,readSheet} from "./builder.ts";
+import {catalog,readCharacter} from "./characters.ts";
+
+type Variables={user:AuthSession["user"]};
+export const social=new Hono<{Bindings:Env;Variables:Variables}>();
+const id=z.string().min(1).max(128);
+const action=z.discriminatedUnion("type",[
+  z.object({type:z.literal("share"),friend:id,source:z.discriminatedUnion("kind",[
+    z.object({kind:z.literal("draft"),value:builderInput}),
+    z.object({kind:z.literal("saved"),sheet:id,legacy:z.boolean(),unfinished:z.boolean()})
+  ])}),
+  z.object({type:z.literal("receive"),share:id,accept:z.boolean()}),
+  z.object({type:z.literal("perk"),user:id,enabled:z.boolean()}),
+  z.object({type:z.literal("request"),name:z.string().trim().min(1).max(150)}),
+  z.object({type:z.literal("respond"),sender:id,accept:z.boolean()}),
+  z.object({type:z.literal("create"),name:z.string().trim().min(1).max(100),description:z.string().trim().max(4000)}),
+  z.object({type:z.literal("invite"),campaign:id,friend:id}),
+  z.object({type:z.literal("decline"),campaign:id}),
+  z.object({type:z.literal("join"),campaign:id,sheet:id,builder:z.boolean()}),
+]);
+
+social.get("/state",async c=>{
+  const db=c.env.dnd_players,me=c.get("user").id;
+  const [shares,perk,people,campaigns]=await db.batch([
+    db.prepare(`SELECT s.id,s.name,s.unfinished,u.name AS sender FROM character_share s
+      JOIN user u ON u.id=s.sender WHERE recipient=? ORDER BY created DESC`).bind(me),
+    db.prepare("SELECT 1 FROM dm_perk WHERE user_id=?").bind(me),
+    db.prepare(`SELECT u.id,u.name,f.accepted,f.sender=?1 AS outgoing FROM friendship f
+      JOIN user u ON u.id=CASE WHEN f.sender=?1 THEN f.recipient ELSE f.sender END
+      WHERE (f.sender=?1 OR f.recipient=?1) AND NOT coalesce(u.banned,0) ORDER BY u.name COLLATE NOCASE`).bind(me),
+    db.prepare(`SELECT c.id,c.name,c.description,c.dm=?1 AS owner,u.name AS dm,m.joined,
+      (SELECT dead FROM builder_sheet WHERE user_id=?1 AND id=m.sheet AND m.builder=1) AS dead,
+      (SELECT count(*) FROM party_member WHERE campaign_id=c.id AND joined=1) AS size
+      FROM campaign c JOIN user u ON u.id=c.dm LEFT JOIN party_member m ON m.campaign_id=c.id AND m.player=?1
+      WHERE c.dm=?1 OR m.player=?1 ORDER BY c.created DESC`).bind(me)
+  ]);
+  return c.json({shares:shares.results,dm:!!perk.results.length,people:people.results,campaigns:campaigns.results});
+});
+
+social.post("/action",async c=>{
+  if(c.req.header("origin")!==new URL(c.env.BETTER_AUTH_URL).origin||
+    c.req.header("content-type")?.split(";")[0]!=="application/json")return c.json({error:"Invalid request origin."},403);
+  const input=action.safeParse(await c.req.json().catch(()=>null));
+  if(!input.success)return c.json({error:"Check the submitted details."},400);
+  const a=input.data,db=c.env.dnd_players,user=c.get("user"),me=user.id;
+  let statement:D1PreparedStatement;
+  switch(a.type){
+    case "share":{
+      const friend=await db.prepare(`SELECT 1 FROM friendship JOIN user ON user.id=?2
+        WHERE accepted=1 AND NOT coalesce(user.banned,0) AND
+        ((sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1))`).bind(me,a.friend).first();
+      if(!friend||a.friend===me)return c.json({error:"Choose an accepted friend."},403);
+      const source=a.source,legacy=source.kind==="saved"&&source.legacy;
+      const value=source.kind==="draft"?source.value:legacy?
+        (await readCharacter(db,me,source.sheet,await catalog(c.env.dnd_content)))?.build:
+        await readSheet(db,me,source.sheet);
+      if(!value)return c.json({error:"Character unavailable."},404);
+      const unfinished=!legacy&&(source.kind==="draft"||source.unfinished||!!value.unfinished);
+      if(unfinished)delete value.play;
+      const bytes=new TextEncoder().encode(JSON.stringify(value));
+      if(bytes.length>8000000)return c.json({error:"Remove some images before sharing."},413);
+      const key=crypto.randomUUID();
+      const writes=[db.prepare("INSERT INTO character_share VALUES(?,?,?,?,?,?,?)")
+        .bind(key,me,a.friend,value.name,Number(unfinished),Number(legacy),Date.now())];
+      for(let i=0;i<bytes.length;i+=512000){
+        writes.push(db.prepare("INSERT INTO character_share_part VALUES(?,?,?)").bind(key,i,bytes.slice(i,i+512000).buffer));
+      }
+      await db.batch(writes);
+      return c.json({ok:true});
+    }
+    case "receive":{
+      statement=db.prepare("DELETE FROM character_share WHERE id=? AND recipient=?").bind(a.share,me);
+      if(!a.accept)break;
+      const parts=await db.prepare(`SELECT payload,legacy,unfinished FROM character_share JOIN character_share_part
+        ON id=share_id WHERE id=? AND recipient=? ORDER BY part`).bind(a.share,me)
+        .all<{payload:number[];legacy:number;unfinished:number}>();
+      const meta=parts.results[0];
+      if(!meta)return c.json({error:"This offer is no longer available."},409);
+      const value=decodeParts(parts.results),copy=crypto.randomUUID();
+      const writes=meta.legacy?
+        creationStatements(db,me,copy,value,resolveCharacter(await catalog(c.env.dnd_content),value)):
+        sheetStatements(db,me,copy,value,!!meta.unfinished);
+      try{
+        await db.batch([db.prepare("INSERT INTO character_share_claim VALUES((SELECT id FROM character_share WHERE id=? AND recipient=?))")
+          .bind(a.share,me),...writes,statement]);
+      }catch(error){
+        if(!await db.prepare("SELECT 1 FROM character_share WHERE id=? AND recipient=?").bind(a.share,me).first())
+          return c.json({error:"This offer is no longer available."},409);
+        throw error;
+      }
+      return c.json({copy});
+    }
+    case "perk":
+      if(user.role!=="admin")return c.json({error:"Administrator access required."},403);
+      statement=db.prepare(a.enabled?"INSERT OR IGNORE INTO dm_perk SELECT id FROM user WHERE id=?":
+        "DELETE FROM dm_perk WHERE user_id=?").bind(a.user);
+      break;
+    case "request":{
+      const matches=await db.prepare("SELECT id FROM user WHERE name=? COLLATE NOCASE AND NOT coalesce(banned,0) AND id<>? LIMIT 2")
+        .bind(a.name,me).all<{id:string}>();
+      if(matches.results.length!==1)return c.json({error:matches.results.length?
+        "Multiple players have that name. Ask your friend to send the request instead.":"No other player found with that name."},400);
+      statement=db.prepare("INSERT OR IGNORE INTO friendship(sender,recipient) VALUES(?,?)").bind(me,matches.results[0].id);
+      break;
+    }
+    case "respond":
+      statement=db.prepare((a.accept?"UPDATE friendship SET accepted=1":"DELETE FROM friendship")+
+        " WHERE sender=? AND recipient=? AND accepted=0").bind(a.sender,me);
+      break;
+    case "create":{
+      const campaign=crypto.randomUUID();
+      const result=await db.prepare("INSERT INTO campaign SELECT ?,user_id,?,?,? FROM dm_perk WHERE user_id=?")
+        .bind(campaign,a.name,a.description,Date.now(),me).run();
+      return result.meta.changes?c.json({campaign}):c.json({error:"The DM perk is required."},403);
+    }
+    case "invite":
+      statement=db.prepare(`INSERT OR IGNORE INTO party_member(campaign_id,player)
+        SELECT c.id,u.id FROM campaign c JOIN user u ON u.id=?1
+        WHERE c.id=?2 AND c.dm=?3 AND NOT coalesce(u.banned,0)
+        AND EXISTS(SELECT 1 FROM friendship WHERE accepted=1 AND
+          ((sender=?3 AND recipient=?1) OR (sender=?1 AND recipient=?3)))`).bind(a.friend,a.campaign,me);
+      break;
+    case "decline":
+      statement=db.prepare("DELETE FROM party_member WHERE campaign_id=? AND player=? AND joined=0").bind(a.campaign,me);
+      break;
+    case "join":
+      // Check ownership and death in the same write so a revival wins over a stale picker.
+      statement=db.prepare(`UPDATE party_member SET sheet=?1,builder=?2,joined=1
+        WHERE campaign_id=?3 AND player=?4 AND (joined=0 OR sheet IS NULL OR
+          (builder=1 AND EXISTS(SELECT 1 FROM builder_sheet b WHERE b.user_id=?4 AND b.id=party_member.sheet AND b.dead=1)))
+        AND ((?2=1 AND EXISTS(SELECT 1 FROM builder_sheet WHERE user_id=?4 AND id=?1 AND dead=0 AND unfinished=0))
+          OR (?2=0 AND EXISTS(SELECT 1 FROM character WHERE user_id=?4 AND id=?1 AND creation_status='completed')))`)
+        .bind(a.sheet,Number(a.builder),a.campaign,me);
+      break;
+  }
+  const done=await statement.run();
+  if(!done.meta.changes)return c.json({error:a.type==="request"?"Already friends or a request is pending.":
+    "This action is unavailable. Refresh to see the latest changes."},409);
+  return c.json({ok:true});
+});
+
+social.get("/party/:id",async c=>{
+  const db=c.env.dnd_players,me=c.get("user").id,campaign=c.req.param("id");
+  const access=await db.prepare(`SELECT dm=?1 AS owner FROM campaign WHERE id=?2 AND
+    (dm=?1 OR EXISTS(SELECT 1 FROM party_member WHERE campaign_id=?2 AND player=?1 AND joined=1))`)
+    .bind(me,campaign).first<{owner:number}>();
+  if(!access)return c.json({error:"Party unavailable."},404);
+  const party=await db.prepare(`SELECT u.id,u.name,m.joined,coalesce(b.name,l.name) AS hero,
+    coalesce(b.level,l.level) AS level,b.dead,CASE WHEN ?3=1 THEN m.sheet END AS dmSheet,CASE WHEN u.id=?1 THEN m.sheet END AS ownSheet,m.builder
+    FROM party_member m JOIN user u ON u.id=m.player
+    LEFT JOIN builder_sheet b ON m.builder=1 AND b.id=m.sheet AND b.user_id=u.id
+    LEFT JOIN character l ON m.builder=0 AND l.id=m.sheet AND l.user_id=u.id
+    WHERE m.campaign_id=?2 AND (m.joined=1 OR ?3=1) ORDER BY m.joined DESC,u.name COLLATE NOCASE`)
+    .bind(me,campaign,access.owner).all();
+  return c.json(party.results);
+});
+
+social.get("/party/:id/sheet/:player",async c=>{
+  const db=c.env.dnd_players;
+  const member=await db.prepare(`SELECT m.player,m.sheet,m.builder FROM party_member m JOIN campaign c ON c.id=m.campaign_id
+    WHERE c.id=? AND c.dm=? AND m.player=? AND m.joined=1 AND m.sheet IS NOT NULL`)
+    .bind(c.req.param("id"),c.get("user").id,c.req.param("player")).first<{sheet:string;builder:number;player:string}>();
+  if(!member)return c.json({error:"Sheet unavailable."},404);
+  const data=member.builder?await readSheet(db,member.player,member.sheet):
+    await readCharacter(db,member.player,member.sheet,await catalog(c.env.dnd_content));
+  return data?c.json(data):c.json({error:"Sheet unavailable."},404);
+});

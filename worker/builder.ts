@@ -41,25 +41,25 @@ export const cardQuery=`WITH sheets AS (
  (SELECT id,payload FROM builder_part WHERE user_id=?1 ORDER BY id,part)
  GROUP BY id
 )
-SELECT id,name,level,builder,species,lineage,image,classes FROM (
+SELECT id,name,level,builder,species,lineage,image,classes,dead,unfinished FROM (
  SELECT id,name,level,0 AS builder,species_id AS species,NULL AS lineage,'' AS image,
- json_array(json_object('id',class_id,'level',level)) AS classes,created_at
+ json_array(json_object('id',class_id,'level',level)) AS classes,created_at,0 AS dead,0 AS unfinished
  FROM character WHERE user_id=?1 AND creation_status='completed'
  UNION ALL
  SELECT b.id,b.name,b.level,1,json_extract(doc,'$.origin.id'),json_extract(doc,'$.origin.lineage'),
  json_extract(doc,'$.image'),(SELECT json_group_array(json_object('id',cid,'level',lvl)) FROM (
  SELECT json_extract(doc,'$.classId') cid,json_extract(doc,'$.training.level') lvl
  UNION ALL SELECT json_extract(value,'$.id'),json_extract(value,'$.training.level') FROM json_each(doc,'$.extra')
- )),b.created_at
+ )),b.created_at,b.dead,b.unfinished
  FROM builder_sheet b JOIN sheets s ON b.id=s.id WHERE b.user_id=?1
 ) ORDER BY created_at DESC`;
 
 // Keep individual rows below D1's row limit even with multiple reference images.
-export function sheetStatements(db:D1Database,user:string,id:string,value:z.infer<typeof builderInput>){
+export function sheetStatements(db:D1Database,user:string,id:string,value:z.infer<typeof builderInput>,unfinished=false){
  const bytes=new TextEncoder().encode(JSON.stringify(value));
  const statements=[
-   db.prepare(`INSERT INTO builder_sheet(user_id,id,name,level,created_at) VALUES(?,?,?,?,?)
-     ON CONFLICT(user_id,id) DO UPDATE SET name=excluded.name,level=excluded.level`).bind(user,id,value.name,value.training.level+(value.extra??[]).reduce((n,c)=>n+c.training.level,0),Date.now()),
+   db.prepare(`INSERT INTO builder_sheet(user_id,id,name,level,created_at,dead,unfinished) VALUES(?,?,?,?,?,?,?)
+     ON CONFLICT(user_id,id) DO UPDATE SET name=excluded.name,level=excluded.level,dead=excluded.dead,unfinished=excluded.unfinished`).bind(user,id,value.name,value.training.level+(value.extra??[]).reduce((n,c)=>n+c.training.level,0),Date.now(),Number(value.play?.fails===3),Number(unfinished)),
    db.prepare("DELETE FROM builder_part WHERE user_id=? AND id=?").bind(user,id)
  ];
  for(let i=0;i<bytes.length;i+=512000){
@@ -68,8 +68,12 @@ export function sheetStatements(db:D1Database,user:string,id:string,value:z.infe
  return statements;
 }
 export async function readSheet(db:D1Database,user:string,id:string){
- const parts=await db.prepare("SELECT payload FROM builder_part WHERE user_id=? AND id=? ORDER BY part").bind(user,id).all<{payload:number[]}>();
+ const parts=await db.prepare("SELECT payload,unfinished FROM builder_part JOIN builder_sheet USING(user_id,id) WHERE user_id=? AND id=? ORDER BY part").bind(user,id).all<{payload:number[];unfinished:number}>();
  if(!parts.results.length)return null;
+ const value=decodeParts(parts.results);
+ return parts.results[0].unfinished?{...value,unfinished:true}:value;
+}
+export function decodeParts(rows:{payload:number[]}[]){
  const decoder=new TextDecoder();
- return JSON.parse(parts.results.map(({payload})=>decoder.decode(new Uint8Array(payload),{stream:true})).join("")+decoder.decode());
+ return JSON.parse(rows.map(({payload})=>decoder.decode(new Uint8Array(payload),{stream:true})).join("")+decoder.decode());
 }

@@ -1,3 +1,4 @@
+import {ShareCharacter} from "./ShareCharacter";
 import {useRaceArticle} from "./useRaceArticle";
 import {SkillText} from "./SkillText";
 import {Known,knownOptions} from "./proficiencies";
@@ -66,7 +67,7 @@ function Preview({row,lineage,close,add,rows=[]}:{rows?:Row[];row:Row;lineage?:s
   </Overlay>
 }
 
-export type Draft={extra?:import("./multiclass").Extra[];play?:Play;health?:Health;profile?:Profile;scores?:Scores;magic?:SpellDraft;inventory?:Inventory;origin?:Origin;background?:Origin;name:string; image:string; classId?:string; training?:ClassDraft; rules?:Rules};
+export type Draft={unfinished?:boolean;extra?:import("./multiclass").Extra[];play?:Play;health?:Health;profile?:Profile;scores?:Scores;magic?:SpellDraft;inventory?:Inventory;origin?:Origin;background?:Origin;name:string; image:string; classId?:string; training?:ClassDraft; rules?:Rules};
 const defaults:Rules={edition:"mixed",noUA:false};
 const modes=[
   [2024,"2024 Only","5.5e Core Rules and 2024 character options."],
@@ -132,7 +133,7 @@ function CreatorProgress({draft,current,go}:{draft:Draft;current:number;go:(step
   </nav>
 }
 
-export default function Creator({user,initial,sheet,readOnly=false}:{readOnly?:boolean;initial?:Draft;sheet?:string;user:{id:string;name:string}}){
+export default function Creator({user,initial,sheet,partyView,joining,readOnly=false}:{partyView?:string;joining?:string;readOnly?:boolean;initial?:Draft;sheet?:string;user:{id:string;name:string}}){
   const route=useNavigate();
   const [id]=useState(()=>sheet??crypto.randomUUID());
   const [saving,setSaving]=useState(false);
@@ -150,9 +151,9 @@ export default function Creator({user,initial,sheet,readOnly=false}:{readOnly?:b
     return initial??{name:user.name+"'s Character",image:""};
   });
   const [warning,warn]=useState(false);
-  const [settings,configure]=useState(!draft.rules);
+  const [settings,configure]=useState(!!initial?.unfinished||!draft.rules);
   const screens=["settings","level","origin","background","traits","subclass","equipment","abilities","spells","appearance","review"] as const;
-  const [screen,navigate]=useState<typeof screens[number]|"list"|"health">(sheet?"review":"level");
+  const [screen,navigate]=useState<typeof screens[number]|"list"|"health">(sheet&&!initial?.unfinished?"review":"level");
   const latest=useRef(draft);
   function go(step:number){
     configure(step===0);
@@ -196,7 +197,7 @@ export default function Creator({user,initial,sheet,readOnly=false}:{readOnly?:b
       if(!response.ok){setMessage((await response.json()).error||"Could not save your character.");return}
       if(latest.current!==draft){setMessage("You made changes while saving. Save again to include them.");return}
       try{sessionStorage.removeItem(key)}catch{/* storage unavailable */}
-      route("/dashboard",{replace:true});window.scrollTo(0,0);
+      route(joining?"/campaigns?join="+encodeURIComponent(joining)+"&created="+id:"/dashboard",{replace:true});window.scrollTo(0,0);
     }catch{setMessage("Could not save your character. Check your connection and try again.")}
     finally{setSaving(false)}
   }
@@ -227,12 +228,13 @@ export default function Creator({user,initial,sheet,readOnly=false}:{readOnly?:b
     }catch{setMessage("Could not save this change. Check your connection and try again.");return false}
     finally{setSaving(false)}
   }
-  const action=readOnly&&sheet?<div className="sheet-action">
+  const action=partyView?<small>DM view · Read only</small>:readOnly&&sheet?<div className="sheet-action">
     <Link className="action" to={"?sheet="+encodeURIComponent(sheet)+"&view=edit"}>Edit Character</Link>
-  </div>:<div className="sheet-action"><button className="action" disabled={saving} onClick={confirm}>{saving?"Saving…":sheet?"Save Changes":"Confirm Character"}</button>
+  </div>:<div className="sheet-action"><button className="action" disabled={saving} onClick={confirm}>{saving?"Saving…":sheet&&!initial?.unfinished?"Save Changes":"Confirm Character"}</button>
     {message&&<p role="alert">{message}</p>}</div>;
   const header=<>
-    <Link to="/dashboard">← My characters</Link>
+    {partyView||joining?<Link to={partyView||"/campaigns?join="+encodeURIComponent(joining!)}>← Back to campaign</Link>:<Link to="/dashboard">← My characters</Link>}
+    {!readOnly&&draft.classId&&<ShareCharacter draft={{...draft,rules,training:draft.training??{level:1,picks:{}}}}/>}
     {!readOnly&&<CreatorProgress draft={draft} current={settings?0:!draft.classId||screen==="list"?1:screen==="health"?7.5:screens.indexOf(screen)} go={go}/>}
   </>;
   if(settings)return <main className="creator">
@@ -258,7 +260,7 @@ export default function Creator({user,initial,sheet,readOnly=false}:{readOnly?:b
     {readOnly&&!selected?<p role="status">{failed||data?"Unable to load this character’s class.":"Loading character…"}</p>:
     selected&&screen==="appearance"?<AppearanceStep profile={draft.profile} background={draft.background?.id}
       save={fn=>update({profile:fn(latest.current.profile??{fields:{},pictures:[]})})} go={target=>{navigate(target);window.scrollTo(0,0)}}/>:
-    selected&&data&&(screen==="abilities"||screen==="health"||screen==="spells"||screen==="review")?<MagicSteps extra={draft.extra} savedPlay={draft.play} session={readOnly?{state:draft.play,books:draft.magic?.books,save:savePlay,saving,message}:undefined} action={action} identity={identity} health={draft.health} profile={draft.profile} inventory={draft.inventory} edit={readOnly?undefined:go} screen={screen} base={selected} rows={data} origin={draft.origin}
+    selected&&data&&(screen==="abilities"||screen==="health"||screen==="spells"||screen==="review")?<MagicSteps extra={draft.extra} savedPlay={draft.play} session={readOnly&&!partyView?{state:draft.play,books:draft.magic?.books,save:savePlay,saving,message}:undefined} action={action} identity={identity} health={draft.health} profile={draft.profile} inventory={draft.inventory} edit={readOnly?undefined:go} screen={screen} base={selected} rows={data} origin={draft.origin}
       background={draft.background} training={draft.training??{level:1,picks:{}}} rules={rules} magic={draft.magic} scores={draft.scores}
       update={update} go={target=>{navigate(target);window.scrollTo(0,0)}}/>:
     selected&&data&&screen==="equipment"?<EquipmentStep row={selected} rows={data} origin={draft.origin} background={draft.background}

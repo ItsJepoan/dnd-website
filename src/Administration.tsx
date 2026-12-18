@@ -4,7 +4,7 @@ import { authClient } from "./auth-client";
 
 const api = authClient.admin;
 const size = 10;
-type Member = Pick<typeof authClient.$Infer.Session.user, "id" | "name" | "email" | "role" | "banned">;
+type Member = Pick<typeof authClient.$Infer.Session.user, "id" | "name" | "email" | "role" | "banned"> & {dm:number};
 type Action = "Edit account" | "Reset password" | "Revoke sessions" | "Enable account" | "Disable account";
 type Task = { action: "Create account"; member?: never } | { action: Action; member: Member };
 
@@ -136,6 +136,20 @@ export default function Administration({ currentId }: { currentId: string }) {
     return () => { active = false; clearTimeout(timer); };
   }, [page, query, field, revision]);
 
+  const [changing,change]=useState(false);
+  async function toggleDM(member:Member){
+    change(true);
+    try{
+      const response=await fetch("/api/social/action",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({type:"perk",user:member.id,enabled:!member.dm})});
+      if(!response.ok)throw Error();
+      refresh(n=>n+1);
+      setMessage((member.dm?"Removed DM perk from ":"Granted DM perk to ")+member.name+".");
+      window.dispatchEvent(new Event("party-update"));
+    }catch{setMessage("Couldn’t update the DM perk. Refresh and retry.")}
+    finally{change(false)}
+  }
+
   function reload(next = 0) {
     setPage(next);
     setResult(undefined);
@@ -178,6 +192,9 @@ export default function Administration({ currentId }: { currentId: string }) {
                   {member.role === "admin" ? "Administrator" : "Player"}
                   <p className={member.banned ? "text-red-300" : "text-emerald-300"}>{member.banned ? "Disabled" : "Active"}</p>
                 </div>
+                <button className="text-sm text-amber-200 hover:underline" disabled={changing}
+                  aria-label={(member.dm?"Remove DM perk from ":"Grant DM perk to ")+member.name}
+                  onClick={()=>toggleDM(member)}>{member.dm?"Remove DM perk":"Grant DM perk"}</button>
                 {member.id === currentId ? <span className="w-40 text-sm text-zinc-400">Your account</span> :
                   <select aria-label={"Actions for " + member.email} value="" onChange={event =>
                     setTask({ action: event.target.value as Action, member })}>

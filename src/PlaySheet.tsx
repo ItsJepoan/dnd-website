@@ -1,3 +1,4 @@
+import {Link} from "react-router";
 import {castEffect,effectText,endEffects,type Effect} from "./spellEffects";
 import {Sparkles} from "lucide-react";
 import {FlameKindling} from "lucide-react";
@@ -107,7 +108,8 @@ export default function PlaySheet(props:SheetProps){
  </div>;
  const deathPanel=<section className="play-controls play-death">
    <h2>{dead?"Deceased":p.stable?"Stable · 0 HP":"Death saving throws"}</h2>
-   {dead?<button onClick={()=>apply(heal(p,max,1),"Revivify · 1 HP",{},true)}>Revivify</button>:<>
+   {dead?<><button onClick={()=>apply(heal(p,max,1),"Revivify · 1 HP",{},true)}>Revivify</button>
+     <p>In a party? <Link className="text-amber-200 underline" to="/campaigns">Open campaigns</Link> to choose a replacement or wait for revival.</p></>:<>
     {!p.stable&&<>
      {p.previous!==undefined&&!p.wins&&!p.fails&&recovery.map(t=>{
        const owner=classes(ctx).find(c=>c.base.row.name===(t.name==="Undying Sentinel"?"Paladin":"Barbarian"))??ctx;

@@ -167,3 +167,10 @@ nav a:hover, nav a.active { color: #f6ba59; border-color: currentColor; }
 .confirm-delete:disabled {opacity:.65}
 .hero-image {aspect-ratio:1;border:3px double #ad8754;background:radial-gradient(#947553,#41342e);border-radius:50%;overflow:hidden;box-shadow:0 6px 16px #0005}
 .hero-image img,.hero-image svg {width:100%;height:100%;object-fit:cover}
+.share-hero {display:inline-flex;position:relative;align-items:center;gap:.4rem;min-height:44px;color:#edbc77}
+.share-hero:hover {text-decoration:underline}
+.creator > .share-hero {margin-left:1.25rem}
+.share-form {display:grid;gap:1rem;padding:1.25rem;overflow-wrap:anywhere}
+.share-form select {display:block;width:100%;margin-top:.5rem;padding:.7rem;background:#231d20;color:inherit;border:1px solid #977749;border-radius:.45rem}
+.share-form input[type=checkbox] {width:auto}
+.unfinished-tag {display:block;width:fit-content;padding:.15rem .55rem;border:1px solid #d5a866;color:#ffd69a;border-radius:1rem;font-size:.78rem;margin-bottom:.4rem}

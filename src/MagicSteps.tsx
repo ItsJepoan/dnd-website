@@ -83,7 +83,7 @@ function Ready({loaded,savedPlay,session,action,identity,health,profile,inventor
         if(!req.ok)problems.add(c.base.row.name+" requires "+req.label+" before character level "+before+".");
       }
     }
-    const controls=session?action:<div className="multi-tools"><button className="action" onClick={()=>setAdding(true)}>Multiclass</button><fieldset disabled={!!problems.size}>{action}</fieldset>{[...problems].map(t=><p key={t} role="alert">{t}</p>)}</div>;
+    const controls=session||!edit?action:<div className="multi-tools"><button className="action" onClick={()=>setAdding(true)}>Multiclass</button><fieldset disabled={!!problems.size}>{action}</fieldset>{[...problems].map(t=><p key={t} role="alert">{t}</p>)}</div>;
     return <>{adding&&<Overlay title="Multiclass" close={()=>setAdding(false)}>
       <Suspense fallback={<p>Loading classes…</p>}><LevelUp builder ctx={ctx} scores={scores} rows={rows} rules={rules} book={book} hp={healthPlan(ctx,modifiers.CON,health)}
         session={{state:savedPlay,books:magic.books,saving:false,message:"",save:async change=>{update(change);return true}}} close={()=>setAdding(false)}/></Suspense>

@@ -1,3 +1,4 @@
+import {ShareCharacter} from "./ShareCharacter";
 import {useResource} from "./useResource";
 import Creator,{type Draft} from "./Creator";
 import Compendium from "./Compendium";
@@ -32,7 +33,7 @@ const emblems:Record<string,LucideIcon>={
 type Summary = {
   classes:{id:string;name?:string;level:number}[];
   image?:string;species?:string;lineage?:string;
-  builder?:number; id: string; name: string; level: number };
+  unfinished?:number; builder?:number; id: string; name: string; level: number };
 const signed = (n: number) => (n >= 0 ? "+" + n : String(n));
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -543,15 +544,25 @@ export default function Library({user}: {user: {id:string; name:string}}) {
   const sheet=params.get("sheet");
   if(sheet)return <SavedBuilder key={sheet+":"+params.get("view")} sheet={sheet} user={user}/>;
   if (params.get("view") === "compendium") return <Compendium />;
-  if (params.get("view") === "new") return <Creator user={user} />;
+  if (params.get("view") === "new") return <Creator user={user} joining={params.get("campaign")||undefined} />;
   return <CharacterLibrary />;
+}
+
+export function PartySheet({user,path,back}:{user:{id:string;name:string};path:string;back:string}){
+  const record=useResource<Draft|Saved>(path);
+  const legacy=record.data&&"build" in record.data;
+  const catalog=useResource<Catalog>(legacy?"/api/compendium":"");
+  if(record.failed||catalog.failed)return <main className="library"><Link to={back}>← Party</Link><p role="alert">Sheet unavailable.</p></main>;
+  if(!record.data||legacy&&!catalog.data)return <p role="status">Loading sheet…</p>;
+  if("build" in record.data)return <main className="library"><Link to={back}>← Party</Link><Sheet c={catalog.data!} data={record.data}/></main>;
+  return <Creator user={user} initial={record.data} readOnly sheet={path} partyView={back}/>;
 }
 
 function SavedBuilder({sheet,user}:{sheet:string;user:{id:string;name:string}}){
   const [params]=useSearchParams();
   const editing=params.get("view")==="edit";
   const saved=useResource<Draft>("/api/builds/"+encodeURIComponent(sheet));
-  return saved.data?<Creator key={editing?"edit":"sheet"} readOnly={!editing||saved.data.play?.fails===3||saved.data.play?.previous!==undefined||saved.data.play?.stable} user={user} initial={saved.data} sheet={sheet}/>:<main className="creator"><Link to="/dashboard">← My characters</Link><p>{saved.failed?"Could not open this character.":"Loading character…"}</p></main>;
+  return saved.data?<Creator key={editing?"edit":"sheet"} readOnly={!saved.data.unfinished&&!editing||saved.data.play?.fails===3||saved.data.play?.previous!==undefined||saved.data.play?.stable} user={user} initial={saved.data} sheet={sheet}/>:<main className="creator"><Link to="/dashboard">← My characters</Link><p>{saved.failed?"Could not open this character.":"Loading character…"}</p></main>;
 }
 
 function DeleteCharacter({character,onDeleted}:{character:Summary;onDeleted:()=>void}){
@@ -589,6 +600,12 @@ function CharacterLibrary() {
     id = params.get("character");
   const [c, set] = useState<Catalog>();
   const [list, update] = useState<Summary[]>([]);
+  const [revision,refresh] = useState(0);
+  useEffect(()=>{
+    const received=()=>refresh(n=>n+1);
+    window.addEventListener("character-received",received);
+    return ()=>window.removeEventListener("character-received",received);
+  },[]);
   const [data, open] = useState<Saved & { id: string }>();
   const [error, fail] = useState("");
   useEffect(() => {
@@ -613,7 +630,7 @@ function CharacterLibrary() {
     return () => {
       active = false;
     };
-  }, [id, view]);
+  }, [id, view, revision]);
   return (
     <main className="library mx-auto max-w-6xl px-4 py-9">
       <div className="mb-8 flex flex-wrap items-center gap-5">
@@ -650,7 +667,7 @@ function CharacterLibrary() {
             {list.map((ch) => (
               <article className="folio hero-card" key={(ch.builder?"build:":"legacy:")+ch.id}>
                 <div>
-                  <small>Level {ch.level}{ch.classes.length>1?" · Multiclass":""}</small>
+                  {!!ch.unfinished&&<strong className="unfinished-tag">Unfinished</strong>}<small>Level {ch.level}{ch.classes.length>1?" · Multiclass":""}</small>
                   <h2>{ch.name}</h2>
                   <div className="hero-classes">
                     {ch.classes.map(cl=>{
@@ -661,7 +678,8 @@ function CharacterLibrary() {
                   </div>
                   {ch.species&&<p>{ch.builder?ch.species:c.entries[ch.species]?.name}{ch.lineage?" · "+ch.lineage:""}</p>}
                   <div className="hero-actions">
-                    <Link className="hero-link" aria-label={"View "+ch.name} to={(ch.builder?"?sheet=":"?character=")+encodeURIComponent(ch.id)}>View character →</Link>
+                    <Link className="hero-link" aria-label={(ch.unfinished?"Continue building ":"View ")+ch.name} to={(ch.builder?"?sheet=":"?character=")+encodeURIComponent(ch.id)}>{ch.unfinished?"Continue building":"View character"} →</Link>
+                    <ShareCharacter saved={ch}/>
                     <DeleteCharacter character={ch} onDeleted={()=>update(rows=>rows.filter(r=>r!==ch))}/>
                   </div>
                 </div>

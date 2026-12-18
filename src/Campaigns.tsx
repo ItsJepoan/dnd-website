@@ -1,0 +1,168 @@
+import {useState,type FormEvent} from "react";
+import {Link,useNavigate,useSearchParams} from "react-router";
+import {Bell,BookOpen,ChevronRight,Crown,Plus,UserPlus,Users} from "lucide-react";
+import {PartySheet} from "./Library";
+import {Portrait} from "./Portrait";
+import {useResource} from "./useResource";
+import {incoming,invited,refreshParty,useSocial,type Social,type PartyMember} from "./social";
+
+
+type Player={name:string;id:string};
+type Hero={unfinished?:number;id:string;name:string;level:number;image?:string;builder:number;dead:number;classes:{name?:string}[]};
+const url=(id:string)=>"/campaigns?party="+encodeURIComponent(id);
+const join=(id:string)=>"/campaigns?join="+encodeURIComponent(id);
+
+function Picker({campaign,busy,choose}:{campaign:string;busy:boolean;choose:(hero:Hero)=>void}){
+  const [params]=useSearchParams();
+  const {data,failed}=useResource<Hero[]>("/api/characters");
+  const created=params.get("created");
+  return <section className="party-panel">
+    <h2>Choose your character</h2>
+    <p>Party members see your name, character and level. The DM can read your full character sheet, including notes and images.</p>
+    {failed?<p role="alert">Couldn’t load characters. Please refresh.</p>:!data?<p>Loading characters…</p>:
+      !data.length?<p>Create your first character to join.</p>:
+      [...data].sort((a,b)=>Number(b.id===created)-Number(a.id===created)).map(h=>
+      <button key={h.builder+":"+h.id} className="party-row pick-hero" disabled={busy||!!h.dead||!!h.unfinished} onClick={()=>choose(h)}>
+        <span className="party-picture"><Portrait image={h.image??""}/></span>
+        <span><strong>{h.name}</strong><small>Level {h.level} · {h.classes.map(c=>c.name??"Fighter").join(" / ")}{h.unfinished?" · Unfinished":h.dead?" · Dead":h.id===created?" · Just created":""}</small></span>
+        {!h.unfinished&&!h.dead&&<ChevronRight size={18}/>}
+      </button>)}
+    <Link className="action" to={"/dashboard?view=new&campaign="+encodeURIComponent(campaign)}><Plus size={17}/> Create character</Link>
+  </section>
+}
+
+export default function Campaigns({user,social,failed,notifications,friendList}:{friendList:boolean;user:Player;social?:Social;failed?:boolean;notifications:boolean}){
+  const [params]=useSearchParams(),go=useNavigate();
+  const id=friendList||notifications?"":params.get("party")||params.get("join")||"";
+  const campaign=social?.campaigns.find(c=>c.id===id);
+  const api="/api/social/party/"+encodeURIComponent(id);
+  const party=useSocial<PartyMember[]>(campaign&&(campaign.owner||campaign.joined)?api:"");
+  const [busy,wait]=useState(false);
+  const [message,tell]=useState("");
+  const [error,fail]=useState("");
+  const [creating,create]=useState(false);
+  const [adding,add]=useState(false);
+  const [waiting,stay]=useState(false);
+  async function send(body:Record<string,unknown>,success:string,done?:(result:{campaign:string})=>void){
+    if(busy)return;
+    wait(true);fail("");tell("");
+    try{
+      const response=await fetch("/api/social/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+      const result=await response.json();
+      if(!response.ok){fail(result.error||"Couldn’t save changes.");refreshParty();return}
+      refreshParty();tell(success);done?.(result);
+    }catch{fail("Couldn’t reach the server. Please try again.")}
+    finally{wait(false)}
+  }
+  function submit(e:FormEvent<HTMLFormElement>,type:"create"|"request"){
+    e.preventDefault();
+    const form=new FormData(e.currentTarget);
+    void send({type,...Object.fromEntries(form)},type==="request"?"Friend request sent.":"Campaign created.",result=>{
+      if(type==="create")go(url(result.campaign));else add(false);
+    });
+  }
+  const Container=friendList||notifications?"div":"main";
+  if(!social)return <Container className="parties">{failed?<button onClick={refreshParty}>Couldn’t load data. Retry</button>:<p>Loading…</p>}</Container>;
+  const friends=social.people.filter(f=>f.accepted);
+  const requests=social.people.filter(incoming);
+  const invites=social.campaigns.filter(invited);
+  const member=party.data?.find(m=>m.id===user.id);
+  const view=party.data?.find(m=>m.id===params.get("member"));
+  const mine=social.campaigns.filter(c=>!invited(c));
+  if(campaign?.owner&&view?.hero)return <PartySheet key={JSON.stringify([view.id,view.dmSheet,view.dead,view.level])} user={user}
+    path={api+"/sheet/"+encodeURIComponent(view.id)} back={url(id)}/>;
+  const shares=social.shares??[];
+  const inbox=<>
+    {shares.map(s=><div className="party-row" key={s.id}>
+      <BookOpen/><span><strong>{s.name}</strong><small>{s.sender} shared a character · {s.unfinished?"Unfinished · Continue in the builder":"Finished · Ready to play"}</small></span>
+      <button onClick={()=>send({type:"receive",share:s.id,accept:true},"Character added to My Characters.",()=>window.dispatchEvent(new Event("character-received")))}>Accept</button>
+      <button onClick={()=>send({type:"receive",share:s.id,accept:false},"Character declined.")}>Decline</button>
+    </div>)}
+    {requests.map(f=><div className="party-row" key={f.id}>
+      <UserPlus/><span><strong>{f.name}</strong><small>Friend request</small></span>
+      <button onClick={()=>send({type:"respond",sender:f.id,accept:true},"Friend added.")}>Accept</button>
+      <button onClick={()=>send({type:"respond",sender:f.id,accept:false},"Request declined.")}>Decline</button>
+    </div>)}
+    {invites.map(c=><div className="party-row" key={c.id}>
+      <BookOpen/><span><strong>{c.name}</strong><small>{c.dm} invited you to their party</small><p>{c.description}</p></span>
+      <Link to={join(c.id)} onClick={()=>document.getElementById("notifications")?.hidePopover()}>Accept</Link>
+      <button onClick={()=>send({type:"decline",campaign:c.id},"Invitation declined.")}>Decline</button>
+    </div>)}
+  </>;
+  const picker=<Picker campaign={id} busy={busy} choose={h=>send({type:"join",campaign:id,sheet:h.id,builder:!!h.builder},
+    "Character selected.",()=>go(url(id),{replace:true}))}/>;
+  return <Container className="parties">
+    {!friendList&&!notifications&&<><small>{id?<Link to="/campaigns">← Campaigns</Link>:"Adventuring parties"}</small>
+    <h1>{campaign?.name??"Campaigns"}</h1></>}
+    {message&&<p role="status">{message}</p>}
+    {error&&<p role="alert">{error}</p>}
+    <fieldset disabled={busy}>
+      {friendList?<div className="party-grid">
+        <section className="party-panel">
+          <h2><Users/> My friends · {friends.length}</h2>
+          <button className="action" onClick={()=>add(!adding)}>{adding?"Cancel":<><UserPlus size={17}/> Add friend</>}</button>
+          {adding&&<form onSubmit={e=>submit(e,"request")}><label>Player name<input name="name" required maxLength={150} placeholder="Exact account name"/></label>
+            <button className="action">Send friend request</button></form>}
+          {!friends.length&&<p>Add a friend by their account name to start inviting them to campaigns.</p>}
+          {friends.map(f=><div key={f.id} className="party-row"><span>{f.name}</span></div>)}
+        </section>
+        <section className="party-panel">
+          <h2><Bell/> Friend requests</h2>
+          {!!requests.length&&<button onClick={()=>{document.getElementById("friends")?.hidePopover();document.getElementById("notifications")?.showPopover()}}>Review incoming requests · {requests.length} →</button>}
+          {social.people.filter(f=>!f.accepted&&f.outgoing).map(f=><div className="party-row" key={f.id}><span>{f.name}</span><small>Request sent</small></div>)}
+          {social.people.every(f=>f.accepted)&&<p>No pending friend requests.</p>}
+        </section>
+      </div>:notifications?<section className="party-panel"><h2><Bell/> Notifications</h2>
+        {inbox}{!shares.length&&!requests.length&&!invites.length&&<p>No pending notifications.</p>}
+      </section>:id?campaign?<>
+        <div className="party-intro"><strong><Crown size={18}/> DM · {campaign.dm}</strong><p>{campaign.description}</p></div>
+        {invited(campaign)?<>{picker}<p>Choose a character to finish joining. Your invitation stays open until then.</p></>:<>
+          {party.failed?<button onClick={refreshParty}>Couldn’t load the party. Retry</button>:!party.data?<p>Loading party…</p>:<>
+            {member&&(!member.hero||!!member.dead)&&<section className="party-panel">
+              {member.dead?<><h2>{member.hero} has died</h2><p>You can wait for revival or bring another character. Your old character stays in My Characters.</p>
+                <button onClick={()=>stay(!waiting)}>{waiting?"Choose a replacement":"Wait for revival"}</button>
+                {waiting&&<p>Waiting for revival. Your current character stays in the party.</p>}</>:<h2>Your seat is reserved</h2>}
+              {(!member.dead||!waiting)&&picker}
+            </section>}
+            <div className="party-grid">
+              <section className="party-panel"><h2><Users/> Party · {party.data.filter(m=>m.joined).length}</h2>
+                {!party.data.length&&<p>No players yet. Invite a friend to begin.</p>}
+                {party.data.map(m=><div key={m.id} className="party-row">
+                  <span><strong>{m.name}{user.id===m.id?" · You":""}</strong>
+                    <small>{!m.joined?"Invited":!m.hero?"Choosing a character":m.hero+" · Level "+m.level+(m.dead?" · Dead":"")}</small>
+                  </span>
+                  {!!campaign.owner&&m.hero&&<Link to={url(id)+"&member="+encodeURIComponent(m.id)}>View sheet</Link>}
+                  {m.ownSheet&&<Link to={"/dashboard?"+(m.builder?"sheet":"character")+"="+encodeURIComponent(m.ownSheet)}>My sheet</Link>}
+                </div>)}
+              </section>
+              {!!campaign.owner&&<section className="party-panel"><h2><UserPlus/> Invite friends</h2>
+                {!friends.length&&<p><button popoverTarget="friends">Add a friend first →</button></p>}
+                {friends.map(f=><div key={f.id} className="party-row"><span>{f.name}</span>
+                  {party.data?.some(m=>m.id===f.id)?<small>On roster</small>:<button onClick={()=>send({type:"invite",campaign:id,friend:f.id},"Invitation sent.")}>Invite</button>}
+                </div>)}
+              </section>}
+            </div>
+          </>}
+        </>}
+      </>:<p>Campaign unavailable. <button onClick={refreshParty}>Refresh</button></p>:<div className={requests.length+invites.length?"party-grid":""}>
+        <section className="party-panel"><h2><BookOpen/> My campaigns</h2>
+          {social.dm&&<button className="action" onClick={()=>create(!creating)}>{creating?"Cancel":"Create campaign"}</button>}
+          {creating&&<form onSubmit={e=>submit(e,"create")}>
+            <label>Campaign name<input name="name" required maxLength={100}/></label>
+            <label>Description<textarea name="description" rows={4} maxLength={4000}/></label>
+            <button className="action">Save campaign</button>
+          </form>}
+          {!mine.length&&<p>{social.dm?"Create a campaign to start inviting friends.":"Accept a party invitation to join a campaign. An administrator can grant you the DM perk to create your own."}</p>}
+          {mine.map(c=><Link className="party-row" key={c.id} to={url(c.id)}>
+            <span><strong>{c.name}</strong><small>{c.owner?"You are the DM":"DM · "+c.dm} · {c.size} {c.size===1?"player":"players"}</small>
+            {c.dead?<strong>Character deceased · Choose a replacement or wait</strong>:null}<p>{c.description}</p></span><ChevronRight/>
+          </Link>)}
+        </section>
+        <div>
+          {(shares.length+requests.length+invites.length)>0&&<section className="party-panel"><h2><Bell/> Pending</h2>{inbox}</section>}
+
+        </div>
+      </div>}
+    </fieldset>
+  </Container>
+}

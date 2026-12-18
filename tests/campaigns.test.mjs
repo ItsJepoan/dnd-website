@@ -1,0 +1,122 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readdirSync,readFileSync} from "node:fs";
+import {Hono} from "hono";
+import {social} from "../worker/campaigns.ts";
+import {readSheet,cardQuery,sheetStatements} from "../worker/builder.ts";
+
+test("campaign invites, character ownership, DM visibility and replacement after death",async t=>{
+  const db=new DatabaseSync(":memory:");
+  t.after(()=>db.close());
+  const dir=new URL("../database/players/migrations/",import.meta.url);
+  for(const name of readdirSync(dir).filter(n=>n.endsWith(".sql")).sort())db.exec(readFileSync(new URL(name,dir),"utf8"));
+  for(const user of ["admin","dm","a","b","stranger"]){
+    db.prepare("INSERT INTO user(id,name,email) VALUES(?,?,?)").run(user,user,user+"@example.test");
+  }
+  const store={
+    prepare(sql){
+      const statement=db.prepare(sql);
+      return {bind(...values){
+        const args=values.map(v=>v instanceof ArrayBuffer?new Uint8Array(v):v);
+        return {run:()=>({meta:statement.run(...args)}),first:()=>statement.get(...args),
+          all:()=>({results:statement.all(...args)})};
+      }};
+    },
+    batch:items=>items.map(q=>q.all())
+  };
+  const app=new Hono();
+  app.use("*",async(c,next)=>{
+    const id=c.req.header("player");
+    c.set("user",{id,role:id==="admin"?"admin":"user"});
+    await next();
+  });
+  app.route("/social",social);
+  const origin="http://localhost";
+  const request=(player,path,data)=>app.request("/social/"+path,{method:data?"POST":"GET",
+    headers:{player,origin,"content-type":"application/json"},body:JSON.stringify(data)},
+    {dnd_players:store,BETTER_AUTH_URL:origin});
+  const send=async(player,data,status=200)=>{
+    const r=await request(player,"action",data);
+    assert.equal(r.status,status,player+" "+data.type);
+    return r.json();
+  };
+  const grant={type:"perk",enabled:true,user:"dm"};
+  const create={type:"create",name:"Fen",description:"A quest"};
+  await send("dm",grant,403);
+  await send("dm",create,403);
+  await send("admin",grant);
+  const {campaign}=await send("dm",create);
+  const save=(owner,id,dead=false)=>{
+    for(const stmt of sheetStatements(store,owner,id,{name:id,training:{level:1},play:{fails:dead?3:0}}))stmt.run();
+  };
+  save("a","hero");save("a","reserve");save("b","other");
+  const join={type:"join",builder:true,campaign,sheet:"hero"};
+  const party="party/"+campaign;
+  const sheet=party+"/sheet/a";
+  await send("a",join,409);
+  for(const friend of ["a","b"]){
+    const invite={type:"invite",campaign,friend};
+    await send("dm",{type:"request",name:friend});
+    await send("dm",invite,409);
+    await send("stranger",{type:"respond",sender:"dm",accept:true},409);
+    await send(friend,{type:"respond",sender:"dm",accept:true});
+    await send("dm",invite);
+    assert.equal((await request(friend,party)).status,404);
+    assert.equal((await (await request(friend,"state")).json()).campaigns[0].joined,0);
+    await send(friend,{...join,sheet:friend==="a"?"other":"hero"},409);
+    if(friend==="a")await t.test("Friend-only snapshots, draft completion and single acceptance",async()=>{
+      const value={name:"Lark",classId:"bard",image:"data:image/png;base64,"+"a".repeat(513000),
+        rules:{edition:"mixed",noUA:true},training:{level:3,picks:{"3:Subclass":"lore"}},
+        origin:{id:"elf",picks:{}},background:{id:"spy",picks:{}}};
+      const share={type:"share",friend:"a",source:{kind:"draft",value}};
+      const inbox=async player=>(await (await request(player,"state")).json()).shares;
+      await send("stranger",share,403);
+      await send("dm",{...share,source:{kind:"saved",sheet:"hero",legacy:false,unfinished:false}},404);
+      await send("dm",share);
+      assert.deepEqual(await inbox("stranger"),[]);
+      const [offer]=await inbox("a");
+      assert.equal(offer.unfinished,1);
+      const accept={type:"receive",share:offer.id,accept:true};
+      await send("b",accept,409);
+      const {copy}=await send("a",accept);
+      await send("a",accept,409);
+      assert.deepEqual(await readSheet(store,"a",copy),{...value,unfinished:true});
+      await send("a",{...join,sheet:copy},409);
+      const card=()=>db.prepare(cardQuery).all({"?1":"a"}).find(c=>c.id===copy);
+      assert.equal(card().unfinished,1);
+      store.batch(sheetStatements(store,"a",copy,value));
+      assert.equal(card().unfinished,0);
+      await send("a",{type:"share",friend:"dm",source:{kind:"saved",legacy:false,sheet:copy,unfinished:false}});
+      store.batch(sheetStatements(store,"a",copy,{...value,name:"Edited"}));
+      const [finished]=await inbox("dm");
+      const received=await send("dm",{...accept,share:finished.id});
+      assert.deepEqual(await readSheet(store,"dm",received.copy),value);
+      await send("dm",share);
+      const decline={...accept,share:(await inbox("a"))[0].id,accept:false};
+      await send("a",decline);
+      await send("a",{...decline,accept:true},409);
+      assert.equal(db.prepare("SELECT count(*) n FROM character_share_part").get().n,0);
+    });
+    await send(friend,{...join,sheet:friend==="a"?"hero":"other"});
+  }
+  assert.equal((await (await request("b",party)).json()).length,2);
+  for(const viewer of ["admin","b","stranger"])assert.equal((await request(viewer,sheet)).status,404);
+  assert.equal((await (await request("dm",sheet)).json()).name,"hero");
+  const replace={...join,sheet:"reserve"};
+  await send("a",replace,409);
+  save("a","hero",true);
+  assert.equal((await (await request("a",party)).json()).find(r=>r.id==="a").dead,1);
+  save("a","hero");
+  await send("a",replace,409);
+  save("a","hero",true);
+  await send("a",replace);
+  assert.equal((await (await request("dm",sheet)).json()).name,"reserve");
+  db.exec("DELETE FROM builder_sheet WHERE id='reserve'");
+  assert.equal((await request("dm",sheet)).status,404);
+  await send("a",join,409);
+  save("a","hero");
+  await send("a",join);
+  await send("admin",{...grant,enabled:false});
+  await send("dm",create,403);
+});
