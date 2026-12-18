@@ -72,3 +72,36 @@ test("short and long rests restore only the appropriate resources",()=>{
   assert.equal(spendDie(hp,injured,true,8,1).next.damage,1);
   assert.equal(spendDie(hp,injured,true,8,8).next.damage,0);
 });
+
+import {castEffect,endEffects,spellSpeed,aidBonus} from "../src/spellEffects.ts";
+const effect=(name,concentration=false,duration="1 minute",level=1)=>({name,level,edition:2024,duration,concentration});
+test("spell buffs refresh, end independently, and replace concentration only",()=>{
+  const mage=effect("Mage Armor",false,"8 hours");
+  const cast=(p,e,self=true)=>castEffect(p,e,self,()=>3);
+  const a=cast(cast(fresh,mage),mage);
+  assert.equal(a.effects.length,1);
+  const h=cast(cast(a,effect("Longstrider",false,"1 hour")),effect("Haste",true));
+  assert.equal(spellSpeed("30 ft.",h.effects),"80 ft.");
+  const b=cast(h,effect("Bless",true));
+  assert.equal(spellSpeed("30 ft.",b.effects),"40 ft.");
+  assert.deepEqual(b.effects.map(e=>e.name),["Mage Armor","Longstrider","Bless"]);
+  assert.deepEqual(endEffects(b,e=>e.name==="Longstrider").effects.map(e=>e.name),["Mage Armor","Bless"]);
+  const ally=cast(b,effect("Haste",true),false);
+  assert.equal(spellSpeed("30 ft.",ally.effects),"40 ft.");
+  const hp={levels:[],total:20};
+  assert.deepEqual(recover(hp,b,[],true,false).next.effects.map(e=>e.name),["Mage Armor"]);
+  assert.deepEqual(recover(hp,b,[],true,true).next.effects,[]);
+  assert.equal(hit(b,20,20).effects.some(e=>e.concentration),false);
+  assert.equal(aidBonus([effect("Aid",false,"8 hours",4)]),15);
+});
+test("temporary HP belongs to its source and is consumed before normal HP",()=>{
+  const p=castEffect(fresh,effect("False Life",false,"Instantaneous",2),true,()=>3);
+  assert.equal(p.temp,15);
+  const hurt=hit(p,20,6);
+  assert.equal(hurt.damage,0);
+  assert.equal(hurt.temp,9);
+  assert.equal(endEffects(hurt,()=>true).temp,0);
+  const next=hit(hurt,20,12);
+  assert.equal(next.damage,3);
+  assert.equal(next.effects.length,0);
+});

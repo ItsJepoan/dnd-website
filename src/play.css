@@ -63,3 +63,13 @@
 .camp .spell-results{max-height:34vh}
 .camp .spell-search{flex-wrap:wrap}
 .camp .play-buttons{margin:.5rem 0}
+.playing .active-magic{background:#1b192b;border:1px solid #6f6093;border-radius:.7rem;padding:.8rem 1rem;margin-top:.7rem}
+.playing .active-magic h2,.playing .spell-target{display:flex;align-items:center;gap:.45rem;color:#d4beff;font-size:.95rem;margin:.25rem 0}
+.playing .spell-target input{width:1rem;height:1rem;accent-color:#b299f1}
+.active-magic>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.65rem;border-top:1px solid #49405e;padding:.65rem 0}
+.active-magic>div>div{flex:1 1 13rem;min-width:0}
+.playing .active-magic small,.playing .active-magic summary{color:#c7b5ee;font-size:.83rem}
+.playing .active-magic p{color:#ece3ff;font-size:.9rem;margin:.25rem 0}
+.playing .active-magic details{margin:0;border:0;background:none}
+.playing .active-magic summary{padding:0}
+.playing .folio-vitals .spell-stat{color:#d8baff;font-weight:700}

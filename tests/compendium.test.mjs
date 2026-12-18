@@ -67,10 +67,14 @@ test("save and reload preserve ownership, choices and spent inventory",async t=>
   assert(sheet.gear.some(i=>i.item_id===b.tool));
   assert.equal(sheet.gear.find(i=>i.item_id==="2024:arrow").quantity,40);
   assert.equal(p.db.prepare("SELECT count(*) n FROM character_feature").get().n,2);
+  const remove=p.db.prepare(deleteQueries.characters);
+  assert.equal(remove.run("other","hero").changes,0);
+  assert.equal(remove.run("owner","hero").changes,1);
+  assert.equal(p.db.prepare("SELECT count(*) n FROM character_feature").get().n,0);
   assert.deepEqual(p.db.prepare("PRAGMA foreign_key_check").all(),[]);
 });
 
-import {cardQuery,builderInput,readSheet,sheetStatements} from "../worker/builder.ts";
+import {deleteQueries,cardQuery,builderInput,readSheet,sheetStatements} from "../worker/builder.ts";
 
 test("Builder sheets preserve large images, isolate owners and replace all previous parts",async t=>{
   const {db}=local(t,"players");
@@ -96,5 +100,9 @@ test("Builder sheets preserve large images, isolate owners and replace all previ
     assert.deepEqual(await readSheet(store,"owner","id"),value);
     assert.equal(await readSheet(store,"other","id"),null);
   }
+  const remove=db.prepare(deleteQueries.builds);
+  assert.equal(remove.run("other","id").changes,0);
   assert.equal(db.prepare("SELECT count(*) n FROM builder_part").get().n,1);
+  assert.equal(remove.run("owner","id").changes,1);
+  assert.equal(await readSheet(store,"owner","id"),null);
 });

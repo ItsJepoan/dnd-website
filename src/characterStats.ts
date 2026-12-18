@@ -59,7 +59,8 @@ export function gearSources(ctx:SpellContext,inv?:Inventory){
   ];
   return groups.map(g=>({...g,items:g.items.map((name,i)=>({name,id:g.id+":"+i+":"+name}))}));
 }
-export function defense(ctx:SpellContext,mods:Record<string,number|undefined>,inventory?:Inventory,removed:string[]=[]){
+export function defense(ctx:SpellContext,mods:Record<string,number|undefined>,inventory?:Inventory,removed:string[]=[],effects:import("./spellEffects.ts").Effect[]=[]){
+  const active=effects.filter(e=>!e.other);
   const items=[...gearSources(ctx,inventory).flatMap(g=>g.items),...inventory?.items??[]];
   const worn=items.filter(i=>!removed.includes(i.id)).flatMap(item=>wearable(item.id,item.name,"type" in item?String(item.type):"")??[]);
   const armor=ctx.race?.row.name==="Tortle"?undefined:worn.find(w=>w.slot==="armor"&&w.id===inventory?.armor);
@@ -81,6 +82,7 @@ export function defense(ctx:SpellContext,mods:Record<string,number|undefined>,in
     formula(armor.name,armor.base,limit?{[limit===10?"DEX":"DEX (max "+limit+")"]:dex===undefined?undefined:Math.min(dex,limit)}:{});
   }else{
     formula("Unarmored",10,{DEX:dex});
+    if(active.some(e=>e.name==="Mage Armor"))formula("Mage Armor (temporary)",13,{DEX:dex});
     let unarmored=false;
     for(const c of classes(ctx)){
     if(c.base.row.edition===2014&&unarmored&&["Monk","Barbarian"].includes(c.base.row.name))continue;
@@ -99,6 +101,14 @@ export function defense(ctx:SpellContext,mods:Record<string,number|undefined>,in
   if(shield)add(shield.name,2);
   if(armor&&(feats.has("Defense")||classes(ctx).flatMap(c=>Object.values(c.training.picks)).includes("Defense")))add("Defense",1);
   if(race==="Warforged"&&ctx.race?.row.source!=="UA")add("Integrated Protection",1);
+  for(const e of active){
+    if(["Shield","Shield of Faith","Haste"].includes(e.name))add(e.name+" (temporary)",e.name==="Shield"?5:2);
+  }
+  const bark=active.find(e=>e.name==="Barkskin");
+  if(bark&&best.value<(bark.edition===2024?17:16)){
+    best.value=bark.edition===2024?17:16;
+    best.text+=" · Barkskin (temporary) minimum "+best.value;
+  }
   return {...best,armor,shield};
 }
 
@@ -108,7 +118,7 @@ import type {Row,Article} from "./Compendium";
 import type {totals} from "./abilityRules.ts";
 
 import {byAbility,grantedSkills} from "./proficiencies.ts";
-export function checks(ctx:SpellContext,stats:ReturnType<typeof totals>,rows:Row[],rules:Rules){
+export function checks(ctx:SpellContext,stats:ReturnType<typeof totals>,rows:Row[],rules:Rules,effects:import("./spellEffects.ts").Effect[]=[]){
   const {base,training,sub,race,bg,parent,background,origin}=ctx;
   const inherited=originSkills(race?.data,bg?.data,origin,background);
   if(parent)inherited.push(...originSkills(parent.data));
@@ -145,6 +155,7 @@ export function checks(ctx:SpellContext,stats:ReturnType<typeof totals>,rows:Row
       const expert=expertise.has(name)||(sub?.row.name==="Knowledge Domain"&&!!spec?.learned.includes(name));
       const trainedHere=expert||trained.has(name);
       const extras:Record<string,number>={};
+      if(name==="Stealth"&&effects.some(e=>!e.other&&/^Pass without Trace$/i.test(e.name)))extras["Spell · Pass without Trace"]=10;
       const source=expert?"Expertise":trainedHere?"Proficient":"";
       if(trainedHere)extras[source]=expert?2*pb:pb;
       else if(remarkable&&["STR","DEX","CON"].includes(s.code))extras["Remarkable Athlete"]=Math.ceil(pb/2);

@@ -1,3 +1,5 @@
+import {aidBonus,spellSpeed} from "./spellEffects";
+import {raceFacts} from "./raceRules";
 import {SkillText} from "./SkillText";
 import {classes,totalLevel} from "./multiclass";
 import {lazy,Suspense} from "react";
@@ -44,16 +46,19 @@ export default function ReviewStep({savedPlay,session,action,identity,ctx,rows,r
   const spells=spellPlan(ctx,book,mods);
   const groups=spells.groups.filter(hasSpells);
   const hp=healthPlan(ctx,mods.CON,health);
-  const ac=defense(ctx,mods,inventory,(session?.state??savedPlay)?.removed);
-  const result=checks(ctx,stats,rows,rules);
+  const effects=session?.state?.effects??[];
+  if(hp.total)hp.total+=aidBonus(effects);
+  const ac=defense(ctx,mods,inventory,(session?.state??savedPlay)?.removed,effects);
+  const result=checks(ctx,stats,rows,rules,effects);
   const {plan,spec,pb,initiative}=result;
   const skills=result.groups.flatMap(s=>s.skills);
   const cast=mods[spells.casting];
-  const facts={...parent?.data.facts,...race?.data.facts};
-  const speed=origin?.lineage==="Wood Elf"&&race?.row.edition===2024?"35 feet":facts.Speed;
+  const facts=race?raceFacts(race.row,race.data,parent?.data):{};
+  const baseSpeed=origin?.lineage==="Wood Elf"&&race?.row.edition===2024?"35 feet":facts.Speed;
+  const speed=spellSpeed(baseSpeed,effects);
   const overview:Record<string,string>={
     "Maximum HP":String(hp.total??"Pending"),"Armor Class":String(ac.value??"—"),"Initiative":initiative===undefined?"—":signed(initiative),
-    "Hit dice":hp.dice,"Proficiency":signed(pb),"Base speed":speed||"—",
+    "Hit dice":hp.dice,"Proficiency":signed(pb),[speed===baseSpeed?"Base speed":"Speed · spell"]:speed||"—",
     ...Object.fromEntries(["Perception","Insight","Investigation"].map(k=>["Passive "+k,String(skills.find(s=>s.name===k)?.passive??"—")]))
   };
   if(ctx.extra?.length){
@@ -111,7 +116,7 @@ export default function ReviewStep({savedPlay,session,action,identity,ctx,rows,r
     </section>)}
   </>;
   const origins=<>
-    {section(2,"Species / Race",race?<>{origin?.lineage&&<h3>{origin.lineage}</h3>}{selections(origin?.picks)}{parent&&<Source source={parent}/>}<Source source={race}/></>:"No selection")}
+    {section(2,"Species / Race",race?<>{origin?.lineage&&<h3>{origin.lineage}</h3>}{parent&&facts.Abilities&&<p>Combined increases · {facts.Abilities}</p>}{selections(origin?.picks)}{parent&&<Source source={parent}/>}<Source source={race}/></>:"No selection")}
     {section(3,"Background",bg?<>{selections(background?.picks)}<Source source={bg}/></>:"No selection")}
     {section(9,"Appearance & Personality",<ProfileSummary profile={profile}/>)}
   </>;

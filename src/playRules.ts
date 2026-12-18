@@ -1,7 +1,9 @@
+import {endEffects,type Effect} from "./spellEffects.ts";
 import type {SpellContext} from "./spellRules.ts";
 import type {checks} from "./characterStats.ts";
 
 export type Play={
+  effects?:Effect[];tempSource?:string;
   damage:number;temp:number;wins:number;fails:number;stable:boolean;
   spent:Record<string,number>;limits:Record<string,number>;removed:string[];
   log:string[];previous?:number;lastRoll?:number;
@@ -22,7 +24,9 @@ export function stabilize(p:Play):Play{
 export function hit(p:Play,max:number,n:number):Play{
   const loss=Math.max(0,n-p.temp);
   const damage=Math.min(max,p.damage+loss);
-  return {...p,damage,temp:Math.max(0,p.temp-n),previous:damage===max?max-p.damage:undefined};
+  const temp=Math.max(0,p.temp-n);
+  return endEffects({...p,damage,temp,previous:damage===max?max-p.damage:undefined},
+    e=>(!temp&&e.name===p.tempSource)||(damage===max&&e.concentration));
 }
 export function deathSave(p:Play,max:number,d20:number):Play{
   if(p.damage<max||p.stable||p.fails>=3||!Number.isInteger(d20)||d20<1||d20>20)return p;

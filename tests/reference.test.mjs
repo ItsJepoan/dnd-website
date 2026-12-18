@@ -769,3 +769,54 @@ test("rest preparation follows class and edition",()=>{
     }
   }
 });
+import {raceParent,raceFacts,inCatalogue} from "../src/raceRules.ts";
+test("subraces resolve their own printing then PHB and never borrow unrelated printings",()=>{
+ const races=classRows.filter(r=>inCatalogue(r)&&r.section==="Species"&&r.edition===2014).map(r=>({...r,parent:JSON.parse(r.detail).facts.Parent}));
+ const missing=races.filter(r=>r.parent&&!raceParent(r,races)).map(r=>r.source+" "+r.name).sort();
+ assert.deepEqual(missing,[]);
+ for(const [name,source,book,label] of [
+   ["High Elf","PHB","PHB","DEX +2, INT +1"],
+   ["Juraga Elf","PSZ","PSZ","WIS +2, DEX +1"],
+   ["Ghostwise Halfling","SCAG","PHB","DEX +2, WIS +1"],
+   ["Fire Genasi","EEPC","EEPC","CON +2, INT +1"],
+   ["Deep Gnome","EEPC","PHB","INT +2, DEX +1"],
+   ["Mountain Dwarf","PHB","PHB","CON +2, STR +2"],
+   ["Fallen Aasimar","VGM","VGM","CHA +2, STR +1"],
+   ["Draconblood Dragonborn","EGW","PHB","INT +2, CHA +1"],
+   ["Dispater Tiefling","MTF","PHB","DEX +1, CHA +2"]
+ ]){
+   const row=races.find(r=>r.name===name&&r.source===source);
+   const p=raceParent(row,races);
+   assert.equal(p.source,book,name);
+   const race={row,data:JSON.parse(row.detail)},parent={row:p,data:JSON.parse(p.detail)};
+   assert.deepEqual(raceFacts(row,race.data,parent.data).Abilities.split(", ").sort(),label.split(", ").sort(),name);
+   const stats=totals({...spellContext(),race,parent},{method:"Manual",base:{}});
+   for(const stat of stats)assert.equal(stat.total,Number(label.match(new RegExp(stat.code+" [+](.)"))?.[1]??0),name+" "+stat.code);
+ }
+});
+
+test("retire only UA races and keep Shadow Goblin independent of Goblin",()=>{
+  const sql=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8").match(/SELECT a\.id,[\s\S]*?COLLATE NOCASE, a.source/)[0];
+  const rows=db.prepare(sql).all().filter(inCatalogue);
+  assert.ok(!rows.some(r=>r.section==="Species"&&r.source==="UA"));
+  assert.ok(rows.some(r=>r.section==="Subclasses"&&r.source==="UA"));
+  const row=rows.find(r=>r.name==="Shadow Goblin"&&r.source==="EBON");
+  assert.equal(row.parent,null);
+  assert.equal(raceParent(row,rows),undefined);
+  const data=JSON.parse(classRows.find(r=>r.id===row.id).detail);
+  const stats=totals({...spellContext(),race:{row,data}},{method:"Manual",base:{}});
+  assert.deepEqual(stats.map(stat=>stat.total),[0,2,0,0,0,1]);
+  const known=knownOptions({origin:{id:row.id,picks:{}}},rows);
+  for(const name of ["Goblin","Umbral","Deception","Insight"])assert.equal(known.get(name),"Shadow Goblin");
+  assert.ok(!known.has("Stealth"));
+});
+
+test("Mage Armor uses a base formula and separate spell bonuses stack with a worn shield",()=>{
+ const ctx=spellContext();
+ const inv={items:[{id:"a",name:"Scale Mail"},{id:"s",name:"Shield"}],armor:"a",shield:"s"};
+ const magic=[{name:"Mage Armor"},{name:"Shield of Faith"},{name:"Shield"}];
+ assert.equal(defense(ctx,{DEX:3},undefined,[],magic).value,23);
+ assert.equal(defense(ctx,{DEX:3},inv,[],magic.slice(0,1)).value,18);
+ assert.equal(defense(ctx,{DEX:4},{...inv,armor:undefined},[],magic).value,26);
+ assert.equal(defense(ctx,{DEX:2},undefined,[],[{name:"Barkskin",edition:2024}]).value,17);
+});

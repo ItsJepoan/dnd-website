@@ -20,6 +20,8 @@ type Saved = {
   sheet: ReturnType<typeof resolveCharacter>;
   state: State;
 };
+import { Overlay } from "./CreatorDialog";
+import { Trash2 } from "lucide-react";
 import { Portrait } from "./Portrait";
 
 const emblems:Record<string,LucideIcon>={
@@ -552,6 +554,35 @@ function SavedBuilder({sheet,user}:{sheet:string;user:{id:string;name:string}}){
   return saved.data?<Creator key={editing?"edit":"sheet"} readOnly={!editing||saved.data.play?.fails===3||saved.data.play?.previous!==undefined||saved.data.play?.stable} user={user} initial={saved.data} sheet={sheet}/>:<main className="creator"><Link to="/dashboard">← My characters</Link><p>{saved.failed?"Could not open this character.":"Loading character…"}</p></main>;
 }
 
+function DeleteCharacter({character,onDeleted}:{character:Summary;onDeleted:()=>void}){
+  const [confirm,show]=useState(false);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState("");
+  async function remove(){
+    if(busy)return;
+    setBusy(true);
+    setError("");
+    try{
+      const collection=character.builder?"builds":"characters";
+      await request("/api/"+collection+"/"+encodeURIComponent(character.id),{method:"DELETE"});
+      onDeleted();
+    }catch{
+      setError("Couldn’t confirm deletion. Refresh My Characters before trying again.");
+      setBusy(false);
+    }
+  }
+  return <>
+    <button className="hero-delete" aria-label={"Delete "+character.name} onClick={()=>{setError("");show(true)}}>
+      <Trash2 size={16}/> Delete
+    </button>
+    {confirm&&<Overlay title="Delete character?" busy={busy} close={()=>show(false)}
+      action={<button className="confirm-delete" disabled={busy} onClick={remove}>{busy?"Deleting…":"Delete character"}</button>}>
+      <p>Are you sure you want to permanently delete <strong>{character.name}</strong> (level {character.level})? This can’t be undone.</p>
+      {error&&<p role="alert">{error}</p>}
+    </Overlay>}
+  </>;
+}
+
 function CharacterLibrary() {
   const [params, go] = useSearchParams();
   const view = params.get("view"),
@@ -617,11 +648,7 @@ function CharacterLibrary() {
           <Link to="?view=champion">Level 4 Champion builder →</Link>
           <div className="grid gap-4 sm:grid-cols-2">
             {list.map((ch) => (
-              <Link
-                className="folio hero-card"
-                key={ch.id}
-                to={(ch.builder?"?sheet=":"?character=") + encodeURIComponent(ch.id)}
-              >
+              <article className="folio hero-card" key={(ch.builder?"build:":"legacy:")+ch.id}>
                 <div>
                   <small>Level {ch.level}{ch.classes.length>1?" · Multiclass":""}</small>
                   <h2>{ch.name}</h2>
@@ -633,10 +660,13 @@ function CharacterLibrary() {
                     })}
                   </div>
                   {ch.species&&<p>{ch.builder?ch.species:c.entries[ch.species]?.name}{ch.lineage?" · "+ch.lineage:""}</p>}
-                  <span className="hero-link">View character →</span>
+                  <div className="hero-actions">
+                    <Link className="hero-link" aria-label={"View "+ch.name} to={(ch.builder?"?sheet=":"?character=")+encodeURIComponent(ch.id)}>View character →</Link>
+                    <DeleteCharacter character={ch} onDeleted={()=>update(rows=>rows.filter(r=>r!==ch))}/>
+                  </div>
                 </div>
                 <div className="hero-image"><Portrait image={ch.image??""}/></div>
-              </Link>
+              </article>
             ))}
           </div>
         </>

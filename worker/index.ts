@@ -1,4 +1,4 @@
-import {cardQuery,builderInput,readSheet,sheetStatements} from "./builder.js";
+import {deleteQueries,cardQuery,builderInput,readSheet,sheetStatements} from "./builder.js";
 import { Hono, type MiddlewareHandler } from "hono";
 import { createAuth, type AuthSession } from "./auth/index.js";
 import { adminActions } from "./auth/actions.js";
@@ -111,6 +111,8 @@ app.get("/api/reference", requireSession, async (c) => {
         SELECT json_group_array(json(b.value)) FROM json_each(a.detail,'$.blocks') b
         WHERE json_extract(b.value,'$[1]') LIKE '%proficien%skill%'
       ) END AS grants,
+      CASE WHEN a.section='Spells' THEN json_extract(a.detail,'$.facts.Duration') END AS duration,
+      CASE WHEN a.section='Spells' THEN json_extract(a.detail,'$.facts.Concentration')='Yes' END AS concentration,
       CASE WHEN a.section='Spells' THEN json_extract(a.detail,'$.facts.Ritual')='Yes' END AS ritual,
       CASE WHEN a.section='Spells' AND a.topic='Cantrips' THEN a.detail LIKE '%spell attack%' END AS spellAttack,
       CASE WHEN a.section='Spells' THEN json_extract(a.detail,'$.facts.Casting') LIKE '1 action%' END AS actionCast,
@@ -182,6 +184,16 @@ app.get("/api/characters", requireSession, async (c) => {
   return c.json(cards.map(r=>r.builder?{...r,species:names.get(r.species??""),
     classes:r.classes.map(cl=>({...cl,name:names.get(cl.id)}))}:r));
 });
+
+for(const kind of ["builds","characters"] as const){
+  app.delete(`/api/${kind}/:id`,requireSession,async c=>{
+    if(c.req.header("origin")!==new URL(c.env.BETTER_AUTH_URL).origin)
+      return c.json({error:"Invalid origin"},403);
+    const result=await c.env.dnd_players.prepare(deleteQueries[kind])
+      .bind(c.get("user").id,c.req.param("id")).run();
+    return result.meta.changes?c.json({deleted:true}):c.json({error:"Character not found"},404);
+  });
+}
 
 app.get("/api/characters/:id", requireSession, async (c) => {
   const content = await catalog(c.env.dnd_content);

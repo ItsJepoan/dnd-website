@@ -1,3 +1,4 @@
+import {raceParent,raceFacts,inCatalogue} from "./raceRules";
 import {SkillText} from "./SkillText";
 import {OriginChoices, OriginTable, RaceArt} from "./OriginDisplay";
 import {backgroundFields} from "./backgroundRules";
@@ -12,8 +13,7 @@ type Props={level?:number;rows:Row[];value?:Origin;save:(origin:Origin)=>void;ne
 type Selection={row:Row;lineage?:string};
 
 function Traits({level,row,lineage,rows,value,save,next,other,isBackground,mix,change}:Props&Selection&{change:()=>void}){
-  const bases=rows.filter(r=>r.section==="Species"&&r.edition===row.edition&&r.name===row.parent);
-  const base=bases.find(r=>r.source===row.source)??bases.find(r=>["PHB","XPHB"].includes(r.source));
+  const base=raceParent(row,rows);
   const self=useResource<Article>("/api/reference/"+encodeURIComponent(row.id));
   const parent=useResource<Article>(base?"/api/reference/"+encodeURIComponent(base.id):"");
   if(self.failed||parent.failed)return <p role="alert">Couldn’t load traits. <button onClick={change}>Change selection</button></p>;
@@ -42,6 +42,9 @@ function Traits({level,row,lineage,rows,value,save,next,other,isBackground,mix,c
     <div className="origin-heading"><div><div className="class-bar"><div><small>Step {isBackground?3:2} · {type} · {row.title}</small><h1>{lineage?row.name+" · "+lineage:row.name}</h1></div>
       <button onClick={change}>Change {type}</button></div>
     <p className="my-4 text-stone-300">{self.data.summary}</p></div>{!isBackground&&<RaceArt name={row.name}/>}</div>
+    {base&&<div className="origin-note"><strong>Includes {base.name} traits · {base.title}</strong>
+      {raceFacts(row,self.data,parent.data).Abilities&&<p>Combined increases · {raceFacts(row,self.data,parent.data).Abilities}</p>}</div>}
+    {row.parent&&!base&&<p className="origin-note">No matching {row.parent} base race is available. Only the listed traits apply.</p>}
     {mix&&warning&&<p className="origin-note" role="status">{warning}</p>}
     {isBackground&&<>
       {Object.entries(self.data.facts).map(([k,v])=><p key={k} className="mb-2"><strong>{k}</strong> · {k==="Skills"?<SkillText text={v}/>:v}</p>)}
@@ -83,7 +86,7 @@ export default function OriginStep(props:Props&{preview:(s:Selection)=>void}){
   if(row&&!changing)return <Traits {...props} row={row} lineage={props.value?.lineage} change={()=>set(true)}/>;
   return <>
     {row&&<button className="mb-4 text-amber-200" onClick={()=>set(false)}>← Keep {props.value?.lineage||row.name}</button>}
-    <SourceList items={items} subject={props.label} selected={row?.id} lineage={props.value?.lineage}
+    <SourceList items={items.filter(inCatalogue)} subject={props.label} selected={row?.id} lineage={props.value?.lineage}
       choose={(row,lineage)=>{if(row.id===props.value?.id&&lineage===props.value.lineage)set(false);else props.preview({row,lineage})}}/>
   </>;
 }

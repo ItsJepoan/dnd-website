@@ -1,3 +1,4 @@
+import {raceBonuses,increaseText} from "./raceRules.ts";
 import type {SpellContext} from "./spellRules.ts";
 
 export const abilities=["Strength","Dexterity","Constitution","Intelligence","Wisdom","Charisma"];
@@ -24,23 +25,14 @@ export function rollTotal(dice:number[]){
 }
 export function totals(ctx:SpellContext,scores:Scores){
   const {race,parent,bg,origin,background,training}=ctx;
+  const racial=race?.row.edition===2014?raceBonuses(race.row,increaseText(race.data),parent?increaseText(parent.data):""):undefined;
   return abilities.map(name=>{
     const code=short(name);
     const bonuses:{label:string;amount:number;boon:boolean}[]=[];
     const add=(label:string,amount:number,boon=false)=>bonuses.push({label,amount,boon});
-    if(race?.row.edition===2014){
-      for(const source of [parent,race]){
-        if(!source||source.row.name==="Human"&&source!==race)continue;
-        const stats=source.data.facts.Abilities;
-        const n=stats?.match(new RegExp(code+" \\+(\\d)"))?.[1];
-        if(n)add(source.row.name,Number(n));
-        else if(source.row.name==="Human"&&source.row.source==="PHB")add("Human",1);
-        else if(!stats){
-          const text=source.data.blocks.find(([h])=>h==="Ability Score Increase")?.[1]??"";
-          const delta=text.match(new RegExp(name+" score increases by (\\d)","i"))?.[1];
-          if(delta)add(source.row.name,Number(delta));
-        }
-      }
+    if(racial&&race){
+      if(parent&&racial.base[code])add(parent.row.name,racial.base[code]);
+      if(racial.child[code])add(race.row.name,racial.child[code]);
     }
     for(const entry of [origin,background]){
       if(!entry)continue;

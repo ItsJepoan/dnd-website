@@ -1,3 +1,4 @@
+import {aidBonus} from "./spellEffects";
 import {Known,knownOptions} from "./proficiencies";
 import {useState} from "react";
 import type {SheetProps} from "./PlaySheet";
@@ -99,7 +100,8 @@ function Advance({base,count,ctx,rows,rules,session,hp,scores,book,close,builder
  for(const n of added)if(fixed||results[n])values[n]=fixed?average:results[n];
  const health=!count?hp.state:method==="Manual"?{...hp.state,method,manual:values}:
    {...hp.state,method:hp.state.method==="Fixed"&&fixed?"Fixed" as const:"Rolled" as const,rolls:values};
- const total=healthPlan(next,mods.CON,health).total;
+ const baseTotal=healthPlan(next,mods.CON,health).total;
+ const total=baseTotal===undefined?undefined:baseTotal+(builder?0:aidBonus(session.state?.effects??[]));
  const magic=spellPlan(next,nextBook,mods);
  const edition=ctx.catalog[0]?.edition===2014?2014:2024;
  const progression=base.data.progression;

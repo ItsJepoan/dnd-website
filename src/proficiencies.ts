@@ -11,18 +11,17 @@ export const byAbility:Record<string,string[]>={
 };
 export const skillCode=(name:string)=>Object.keys(byAbility).find(k=>byAbility[k].includes(name));
 const skills=Object.values(byAbility).flat();
-function parent(row:Row,rows:Row[]){
-  const bases=rows.filter(r=>r.section==="Species"&&r.edition===row.edition&&r.name===row.parent);
-  return bases.find(r=>r.source===row.source)??bases.find(r=>["PHB","XPHB"].includes(r.source));
-}
+import {raceParent as parent,raceBonuses} from "./raceRules.ts";
 export function boosts(row:Row,rows:Row[],ability:string){
   if(row.section==="Species"&&row.edition===2024||row.section==="Backgrounds"&&row.edition===2014)return false;
-  return [row,row.parent&&parent(row,rows)].some(r=>{
-    if(!r||r!==row&&r.name==="Human")return false;
-    const text=r.increases??"";
-    return new RegExp("\\b("+ability+"|"+ability.slice(0,3)+")\\b","i").test(text)||
-      /three different scores|^Your ability scores each increase by 1|choice/i.test(text)||["Variant Human","Custom Lineage"].includes(r.name);
-  });
+  if(row.section==="Species"&&row.parent){
+    const bonus=raceBonuses(row,row.increases,parent(row,rows)?.increases);
+    const key=ability.slice(0,3).toUpperCase();
+    return !!(bonus.base[key]||bonus.child[key]||bonus.choiceTwo||bonus.flexibleChoice||/choice/i.test(row.increases??""));
+  }
+  const text=row.increases??"";
+  return new RegExp("\\b("+ability+"|"+ability.slice(0,3)+")\\b","i").test(text)||
+    /three different scores|^Your ability scores each increase by 1|choice/i.test(text)||["Variant Human","Custom Lineage"].includes(row.name);
 }
 export function fixedSkills(text:string){
   const fixed=/choose|choice|any/i.test(text)?text.split(/,| and one /)[0]:text;
@@ -59,7 +58,7 @@ export function knownOptions(draft:Partial<Draft>,rows:Row[]){
       grants(r);
       for(const s of fixedSkills(r.fixedSkills??""))record(s,r.name);
       const text=(r.fixedLanguages??"").split(/[.(]| and one | or one |, (?:1|2) of your choice/i)[0];
-      if(!/choose|choice| or |any standard/i.test(text))for(const l of text.match(/\b(Common|Draconic|Dwarvish|Dwarven|Elvish|Elven|Giant|Gnomish|Goblin|Halfling|Orc|Abyssal|Celestial|Deep Speech|Infernal|Primordial|Sylvan|Undercommon|Minotaur|Vedalken|Kraul|Loxodon|Netherese)\b/gi)??[]){
+      if(!/choose|choice| or |any standard/i.test(text))for(const l of text.match(/\b(Common|Draconic|Dwarvish|Dwarven|Elvish|Elven|Giant|Gnomish|Goblin|Halfling|Orc|Abyssal|Celestial|Deep Speech|Infernal|Primordial|Sylvan|Undercommon|Minotaur|Vedalken|Kraul|Loxodon|Umbral|Netherese)\b/gi)??[]){
         const lang=l.replace(/elven/i,"Elvish").replace(/dwarven/i,"Dwarvish");
         record(lang[0].toUpperCase()+lang.slice(1),r.name);
       }

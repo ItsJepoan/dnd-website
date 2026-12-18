@@ -1,3 +1,4 @@
+import {raceParent} from "./raceRules";
 import {wearable} from "./characterStats";
 import {useState} from "react";
 import {Backpack,BookOpen,Package,Plus,Pencil,Trash2} from "lucide-react";
@@ -69,7 +70,8 @@ export default function EquipmentStep({row,rows,origin,background,training,inven
   const {choices,items}=classEquipment(kit(cls.data),picks,training);
   const remaining=choices.filter(c=>!c.options.includes(picks[c.key])).length;
   const bgItems=background&&bgRow?backgroundEquipment(bgRow,kit(bg.data),background.picks):[];
-  const speciesItems=kit(species.data);
+  const parent=useEntry(raceParent(rows.find(r=>r.id===origin?.id),rows)?.id);
+  const speciesItems=[kit(parent.data),kit(species.data)].filter(Boolean);
   const wear={inventory,save,restricted:rows.find(r=>r.id===origin?.id)?.name==="Tortle"};
   const previous=advanced?"subclass":"traits";
   return <div className="class-step equipment">
@@ -104,8 +106,8 @@ export default function EquipmentStep({row,rows,origin,background,training,inven
         bgItems.length?<GearList {...wear} source={bgRow?.id} items={bgItems}/>:<p>{!background?"No background selected.":!kit(bg.data)?"No starting equipment listed for this background.":"Choose a starting kit in Background."}</p>}
       <button onClick={()=>go("background")}>{background?"Edit background choices":"Choose background"} →</button>
     </section>
-    {origin&&speciesItems&&<section><h2>Species / Race · {origin.lineage||rows.find(r=>r.id===origin.id)?.name}</h2>
-      <GearList {...wear} source={origin.id} items={[speciesItems]}/>
+    {origin&&speciesItems.length>0&&<section><h2>Species / Race · {origin.lineage||rows.find(r=>r.id===origin.id)?.name}</h2>
+      <GearList {...wear} source={origin.id} items={speciesItems}/>
     </section>}
     <button className="action mt-5" onClick={()=>go("abilities")}>Continue to Abilities & Skills →</button>
     {editing&&<ItemEditor initial={editing} close={()=>edit(undefined)} save={item=>{

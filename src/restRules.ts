@@ -1,3 +1,4 @@
+import {endEffects,expiresAtRest} from "./spellEffects.ts";
 import {heal,spend,type Play,type Trait} from "./playRules.ts";
 import type {healthPlan} from "./characterStats.ts";
 import type {spellPlan} from "./spellRules.ts";
@@ -49,8 +50,11 @@ export function recover(hp:HP,p:Play,list:Trait[],modern:boolean,long:boolean,pr
     const cap=p.limits[key]??trait?.limit;
     if(cap!==0)lines.push(label+" · +"+Math.min(cap??restored,restored));
   }
+  const expired=p.effects?.filter(e=>expiresAtRest(e,long))??[];
+  for(const e of expired)lines.push(e.name+" · Ended");
+  const rested=endEffects(p,e=>expired.includes(e));
   if(long&&p.temp)lines.push("Temporary HP expired · −"+p.temp);
-  return {next:{...p,spent,...(long?{temp:0,damage:0}:{})},lines};
+  return {next:{...rested,spent,...(long?{temp:0,damage:0}:{})},lines};
 }
 
 export function preparations(plan:ReturnType<typeof spellPlan>,modern:boolean){

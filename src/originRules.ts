@@ -1,3 +1,4 @@
+import {raceBonuses,increaseText} from "./raceRules.ts";
 import type {Article,Row} from "./Compendium";
 import {artisan,instruments,skills,eligible} from "./classRules.ts";
 
@@ -65,10 +66,15 @@ export function originFields(row:Row,articles:Article[],rows:Row[],picks:Record<
   if(row.name==="Variant Human"||row.name==="Custom Lineage")add("Feat",rows.filter(r=>r.section==="Feats"&&eligible(r,1,[],{},false,false)).map(r=>r.name+" · "+r.source));
   if(!modern){
     const abilities=["Strength","Dexterity","Constitution","Intelligence","Wisdom","Charisma"];
-    if(row.name==="Variant Human"||row.name==="Half-Elf")
-      add("Ability +1",abilities.filter(a=>row.name!=="Half-Elf"||a!=="Charisma"),2);
-    else if(/three different scores/i.test(facts.Abilities||"")){
-      add("Ability increases",["+2 / +1","+1 / +1 / +1"]);
+    const own=increaseText(articles[articles.length-1]);
+    const inherited=articles.length>1?increaseText(articles[0]):"";
+    const bonus=raceBonuses(row,own,inherited);
+    if(bonus.choiceTwo)
+      add("Ability +1",abilities.filter(a=>!bonus.halfElf||a!=="Charisma"),2);
+    else if(/other than Constitution/i.test(own))add("+2 ability",abilities.filter(a=>a!=="Constitution"));
+    else if(/Either Intelligence or Charisma/i.test(own))add("+1 ability",["Intelligence","Charisma"]);
+    else if(bonus.flexibleChoice){
+      add("Ability increases",/three different/i.test(own+inherited)?["+2 / +1","+1 / +1 / +1"]:["+2 / +1"]);
       if(picks["Ability increases0"]==="+2 / +1"){
         add("+2 ability",abilities);
         add("+1 ability",abilities.filter(a=>a!==picks["+2 ability0"]));

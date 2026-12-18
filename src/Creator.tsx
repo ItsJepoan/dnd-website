@@ -1,3 +1,4 @@
+import {useRaceArticle} from "./useRaceArticle";
 import {SkillText} from "./SkillText";
 import {Known,knownOptions} from "./proficiencies";
 import type {Play} from "./playRules";
@@ -20,7 +21,7 @@ import { Link,useNavigate } from "react-router";
 import { Check, ChevronRight, Plus } from "lucide-react";
 import ClassStep from "./ClassStep";
 import { allowed, type Rules, type ClassDraft } from "./classRules";
-import type { Row, Article } from "./Compendium";
+import type { Row } from "./Compendium";
 import { useResource } from "./useResource";
 import "./creator.css";
 
@@ -46,11 +47,13 @@ function Picker({choose,close}:{choose:(s:string)=>void;close:()=>void}){
   </Overlay>
 }
 
-function Preview({row,lineage,close,add}:{row:Row;lineage?:string;close:()=>void;add:()=>void}){
-  const {data,failed}=useResource<Article>("/api/reference/"+encodeURIComponent(row.id));
+function Preview({row,lineage,close,add,rows=[]}:{rows?:Row[];row:Row;lineage?:string;close:()=>void;add:()=>void}){
+  const {data,failed,base}=useRaceArticle(row,rows);
   const kind=row.section==="Classes"?"Class":row.section==="Backgrounds"?"Background":row.edition===2014?"Race":"Species";
   return <Overlay title={lineage?row.name+" · "+lineage:row.name} close={close} action={<button className="action" disabled={!data} onClick={add}>Add {kind}</button>}>
     <small>{row.title} · {row.edition} rules</small>
+    {base&&<p className="origin-note">Includes {base.name} traits · {base.title}</p>}
+    {row.parent&&!base&&<p className="origin-note">No matching {row.parent} base race is available. Only the listed traits apply.</p>}
     {data?kind==="Class"?<ClassInfo data={data}/>:<><div className="origin-heading"><p className="my-4">{data.summary}</p>{row.section==="Species"&&<RaceArt name={row.name}/>}</div>
       <dl>{(kind==="Background"?["Abilities","Skills","Tools","Feat","Feature"]:["Size","Speed","Abilities","Creature type"]).map(k=>data.facts[k]&&<div key={k}><dt>{k}</dt><dd>{k==="Skills"?<SkillText text={data.facts[k]}/>:data.facts[k]}</dd></div>)}</dl>
       <details><summary>Core {kind.toLowerCase()} traits</summary>
@@ -59,7 +62,7 @@ function Preview({row,lineage,close,add}:{row:Row;lineage?:string;close:()=>void
       {data.blocks.map(([h,b],i)=>((data.tables?.[i])||(b.trim()&&b.trim()!==data.summary.trim()))&&<details key={i}>
         <summary>{h}</summary>{data.tables?.[i]?<OriginTable title={h} grid={data.tables[i]} selected={lineage}/>:<p className="whitespace-pre-line">{b}</p>}
       </details>)}
-    </>:<p role="status">{failed?"Couldn’t load details. Close and try again.":"Loading class…"}</p>}
+    </>:<p role="status">{failed?"Couldn’t load details. Close and try again.":"Loading details…"}</p>}
   </Overlay>
 }
 
@@ -274,7 +277,7 @@ export default function Creator({user,initial,sheet,readOnly=false}:{readOnly?:b
     {selected&&<button className="mb-4 text-amber-200" onClick={()=>navigate("level")}>← Keep {selected.name} ({selected.edition})</button>}
     {data?<SourceList items={classes} subject="Class" selected={selected?.id} choose={show}/>:<p role="status">{failed?"Unable to load classes.":"Loading classes…"}</p>}
     </>}
-    {ancestry&&<Preview {...ancestry} close={()=>setAncestry(undefined)} add={()=>{
+    {ancestry&&<Preview rows={data} {...ancestry} close={()=>setAncestry(undefined)} add={()=>{
       const {row,lineage}=ancestry;
       const same=draft.origin?.id===row.id&&draft.origin.lineage===lineage;
       if(row.section==="Backgrounds")update({background:{id:row.id,picks:{}}});

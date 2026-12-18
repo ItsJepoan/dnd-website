@@ -1,3 +1,4 @@
+import {raceParent} from "./raceRules";
 import type { Row, Article } from "./Compendium";
 import { useResource } from "./useResource";
 import {originSkills, classPlan, type Rules, type ClassDraft } from "./classRules";
@@ -18,11 +19,14 @@ export default function ClassStep({substep,openStep,origin,background,traits,swi
 }){
   const {data,failed}=useResource<Article>("/api/reference/"+encodeURIComponent(row.id));
   const race=useResource<Article>(origin?"/api/reference/"+encodeURIComponent(origin.id):"");
+  const baseRace=raceParent(rows.find(r=>r.id===origin?.id),rows);
+  const parent=useResource<Article>(baseRace?"/api/reference/"+encodeURIComponent(baseRace.id):"");
   const bg=useResource<Article>(background?"/api/reference/"+encodeURIComponent(background.id):"");
   const selectedId=Object.entries(draft.picks).find(([key])=>key.endsWith(":Subclass"))?.[1];
   const sub=useResource<Article>(selectedId&&draft.level>=3?"/api/reference/"+encodeURIComponent(selectedId):"");
-  if(!data||(origin&&!race.data)||(background&&!bg.data))return <p role="status">{failed||race.failed||bg.failed?"Unable to load class features. Refresh to try again.":"Loading class features…"}</p>;
+  if(!data||(baseRace&&!parent.data)||(origin&&!race.data)||(background&&!bg.data))return <p role="status">{failed||parent.failed||race.failed||bg.failed?"Unable to load class features. Refresh to try again.":"Loading class features…"}</p>;
   const inherited=originSkills(race.data,bg.data,origin,background);
+  if(parent.data)inherited.push(...originSkills(parent.data));
   const core=classPlan(row,data,rows,draft,rules,inherited);
   const selector=core.features.flatMap(f=>f.fields).find(f=>f.label==="Subclass");
   const subclass=selector&&rows.find(r=>r.id===core.picks[selector.key]);

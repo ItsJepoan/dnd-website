@@ -38,7 +38,7 @@ export function SourceList({items,selected,lineage,choose,subject}:{
     const entries=[...families].sort(([a],[b])=>a.localeCompare(b)).map(([family,all])=>{
       const nested=all.length>1;
       const options=all.filter(({row,variant})=>{
-        if(nested&&row.name===family&&!variant&&["Dwarf","Elf","Gnome","Halfling","Genasi","Gith"].includes(family))return false;
+        if(nested&&row.name===family&&!variant&&row.section==="Species"&&row.edition===2014&&!(family==="Human"&&row.source==="PHB"))return false;
         if(ability&&!boosts(row,items,ability))return false;
         return matches(family,row.name,row.parent||"",variant||"",r.title,r.source,String(r.edition),core[r.source]||"");
       });

@@ -1,3 +1,5 @@
+import {castEffect,effectText,endEffects,type Effect} from "./spellEffects";
+import {Sparkles} from "lucide-react";
 import {FlameKindling} from "lucide-react";
 import {Rest} from "./Rest";
 import {hitDice} from "./restRules";
@@ -47,6 +49,7 @@ export default function PlaySheet(props:SheetProps){
  const [manual,setManual]=useState("");
  const [item,editItem]=useState<CustomItem>();
  const [expanded,expand]=useState<string[]>([]);
+ const [targets,target]=useState<Record<string,boolean>>({});
  const [rankChoice,chooseRank]=useState<Record<string,number>>({});
  const [extra,setExtra]=useState("");
  const [category,setCategory]=useState("Actions");
@@ -97,8 +100,8 @@ export default function PlaySheet(props:SheetProps){
    <div className="play-buttons">
     <button disabled={!valid} onClick={()=>apply(hit(reduction&&stone?spend(p,stone.key):p,max,Math.max(0,n-reduction)),"Damage · "+Math.max(0,n-reduction),{},true)}>Take damage</button>
     <button disabled={!valid||current===max} onClick={()=>apply(heal(p,max,n),"Healed · "+Math.min(n,p.damage),{},true)}>Heal</button>
-    <button disabled={!valid} onClick={()=>apply({...p,temp:n},"Temporary HP · "+n,{},true)}>Set temp HP</button>
-    {!!p.temp&&<button onClick={()=>apply({...p,temp:0},"Temporary HP cleared",{},true)}>Clear temp HP</button>}
+    <button disabled={!valid} onClick={()=>apply({...endEffects(p,e=>e.name===p.tempSource),temp:n},"Temporary HP · "+n,{},true)}>Set temp HP</button>
+    {!!p.temp&&<button onClick={()=>apply({...endEffects(p,e=>e.name===p.tempSource),temp:0},"Temporary HP cleared",{},true)}>Clear temp HP</button>}
    </div>
    <p>Temporary HP replaces the previous amount and absorbs damage first.</p>
  </div>;
@@ -141,7 +144,7 @@ export default function PlaySheet(props:SheetProps){
        {i.custom?.image&&<img src={i.custom.image} alt=""/>}
        <div><small>{i.source}</small><h3>{i.name}</h3>{i.custom?.description&&<p>{i.custom.description}</p>}</div>
        {removed?<button onClick={()=>apply({...p,removed:p.removed.filter(id=>id!==i.id)},"Restored "+i.name)}>Restore</button>:<>
-        {piece&&<button aria-label={(worn?"Unequip ":"Equip ")+i.name} disabled={piece.slot==="armor"&&ctx.race?.row.name==="Tortle"} onClick={()=>apply(p,(worn?"Unequipped ":"Equipped ")+i.name,{inventory:{...inv,[piece.slot]:worn?undefined:i.id}})}>{worn?"Unequip":"Equip"} · {piece.base} AC</button>}
+        {piece&&<button aria-label={(worn?"Unequip ":"Equip ")+i.name} disabled={piece.slot==="armor"&&ctx.race?.row.name==="Tortle"} onClick={()=>apply(!worn&&piece.slot==="armor"?endEffects(p,e=>e.name==="Mage Armor"):p,(worn?"Unequipped ":"Equipped ")+i.name,{inventory:{...inv,[piece.slot]:worn?undefined:i.id}})}>{worn?"Unequip":"Equip"} · {piece.base} AC</button>}
         {!armorOnly&&<>
          {counter(key,limit,i.name)}
          {i.custom&&<button onClick={()=>editItem(i.custom)}>Edit</button>}
@@ -207,6 +210,16 @@ export default function PlaySheet(props:SheetProps){
      const key=(s.sources.some(source=>source.includes("Signature Spells"))?"spell:Signature Spells:":"spell:")+s.name;
      const slots=counts.flatMap((count,i)=>count&&i%9+1>=(tier??10)?[i+1]:[]);
      const chosen=slots.includes(rankChoice[key])?rankChoice[key]:slots.find(t=>remaining(slotKey(t),counts[t-1]))??slots[0];
+     const effect:Effect={name:s.name,level:tier??1,edition:s.row?.edition??ctx.base.row.edition,
+       duration:s.row?.duration??"",concentration:!!s.row?.concentration};
+     const tracked=!!effectText(effect);
+     const armored=s.name==="Mage Armor"&&!!ac.armor;
+     const self=!armored&&(targets[key]??tracked);
+     const timed=tracked||effect.concentration||!!effect.duration&&!/instantaneous/i.test(effect.duration);
+     function cast(state:Play,line:string,level=effect.level){
+       const next=timed?castEffect(state,{...effect,level},self,()=>roll(4)):state;
+       void apply(next,line+(self?" · Self":"")+(next.temp>p.temp?" · "+next.temp+" temporary HP":""));
+     }
      const cantrip=tier===0;
      const noCost=tier===undefined||free;
      const cap=p.limits[key]??1;
@@ -217,15 +230,20 @@ export default function PlaySheet(props:SheetProps){
          const isOpen=e.currentTarget.open;
          expand(names=>isOpen?[...names,s.name]:names.filter(n=>n!==s.name));
        }}><summary>{s.name}</summary>{s.row&&expanded.includes(s.name)&&<SpellText id={s.row.id}/>}</details>
-       <small>{s.sources.join(" · ")}</small></div>
-       {unprepared?<small>Not prepared</small>:cantrip||mastery?<button onClick={()=>apply(p,"Cast "+s.name)}>Cast</button>:<>
+       <small>{s.sources.join(" · ")}</small>
+       {!unprepared&&timed&&<label className="spell-target"><input type="checkbox" checked={self} disabled={armored}
+          onChange={ev=>target({...targets,[key]:ev.target.checked})}/>
+          {armored?"Other target only · Remove armor to use on yourself":"Apply to me"}</label>}
+       {effect.concentration&&p.effects?.some(e=>e.concentration&&e.name!==s.name)&&<small>Ends concentration on {p.effects.find(e=>e.concentration)?.name}</small>}
+       </div>
+       {unprepared?<small>Not prepared</small>:cantrip||mastery?<button onClick={()=>cast(p,"Cast "+s.name)}>Cast</button>:<>
        {slots.length>0&&<>
         <select aria-label={s.name+" slot"} value={chosen} onChange={e=>chooseRank({...rankChoice,[key]:+e.target.value})}>
         {slots.map(t=><option key={t} value={t}>{slotLabel(t)} · {remaining(slotKey(t),counts[t-1])} left</option>)}</select>
-        <button disabled={!remaining(slotKey(chosen),counts[chosen-1])} onClick={()=>apply(spend(p,slotKey(chosen)),"Cast "+s.name+" · "+slotLabel(chosen))}>Cast</button>
+        <button disabled={!remaining(slotKey(chosen),counts[chosen-1])} onClick={()=>cast(spend(p,slotKey(chosen)),"Cast "+s.name+" · "+slotLabel(chosen),(chosen-1)%9+1)}>Cast</button>
        </>}
        {!slots.length&&!noCost&&<small>No suitable slot</small>}
-       {noCost&&<button disabled={!left} onClick={()=>apply(spend(p,key),"Cast "+s.name+" without a slot")}>Free cast · {left}/{cap}</button>}
+       {noCost&&<button disabled={!left} onClick={()=>cast(spend(p,key),"Cast "+s.name+" without a slot")}>Free cast · {left}/{cap}</button>}
        </>}
      </article>
    })}
@@ -268,8 +286,9 @@ export default function PlaySheet(props:SheetProps){
  const pools=hitDice(hp,p);
  const controls=<div className="camp-header"><div className="folio-vitals">
    <div><button onClick={()=>open("Level up")} aria-label="Level up" disabled={down||saving||level>=20}><small>Level</small><b>{level}</b></button></div>
-   <div><button onClick={()=>open("Armor Class")} aria-label="Armor Class" disabled={down||saving}><small>Armor Class</small><b>{ac.value??"—"}</b></button></div>
-   <div><button onClick={()=>open("Hit points")} aria-label="Hit points" disabled={down||saving||!max}><small>HP</small><b>{current}/{max||"—"}</b><small>{p.temp?"+"+p.temp+" temp":""}</small></button></div>
+   <div><button onClick={()=>open("Armor Class")} aria-label="Armor Class" disabled={down||saving}><small>Armor Class</small><b>{ac.value??"—"}</b>{ac.text.includes("(temporary)")&&<small className="spell-stat">✦ Spell</small>}</button></div>
+   <div><button onClick={()=>open("Hit points")} aria-label="Hit points" disabled={down||saving||!max}><small>HP</small><b>{current}/{max||"—"}</b><small>{p.temp?"+"+p.temp+" temp":""}</small>
+   {(p.tempSource||p.effects?.some(e=>e.name==="Aid"&&!e.other))&&<small className="spell-stat">✦ Spell</small>}</button></div>
  </div>
  <div className="camp-bar"><span>Hit Dice <b>{pools.map(d=>d.left+"/"+d.total+" d"+d.size).join(" · ")}</b></span>
  <button onClick={()=>open("Rest")} disabled={down||saving}><FlameKindling size={18}/> Rest</button></div>
@@ -279,6 +298,19 @@ export default function PlaySheet(props:SheetProps){
    {!down&&<><nav aria-label="Sheet sections">{tabs.map(t=><button key={t} aria-pressed={tab===t} onClick={()=>select(t)}>{t}</button>)}</nav>{!saving&&action}</>}
    </div>
    {banner(controls)}
+   {!!p.effects?.length&&<section className="active-magic" aria-label="Active spell effects">
+     <h2><Sparkles size={17}/> Temporary spell effects</h2>
+     {p.effects.map(e=>{
+       const source=props.rows.find(r=>r.section==="Spells"&&r.edition===e.edition&&r.name===e.name);
+       return <div key={e.name}>
+         <div><strong>{e.name}</strong> <small>{e.name==="False Life"&&e.edition===2024?"Until spent or long rest":e.duration}{e.concentration?" · Concentration":""}</small>
+           <p>{!e.other&&e.name==="Mage Armor"&&ac.armor?"Inactive while wearing armor":effectText(e)}{e.name===p.tempSource?" · "+p.temp+" HP left":""}</p>
+           {source&&<details open={!effectText(e)}><summary>Spell details</summary><SpellText id={source.id}/></details>}
+         </div>
+         <button aria-label={"End "+e.name} disabled={down||saving} onClick={()=>apply(endEffects(p,a=>a===e),"Ended "+e.name)}>End effect</button>
+       </div>
+     })}
+   </section>}
    <div className="play-status" role="status">{message|| (saving?"Saving…":down?"":p.log[0])}</div>
    <fieldset disabled={saving}>
    {down?deathPanel:<>

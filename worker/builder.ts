@@ -1,3 +1,8 @@
+export const deleteQueries={
+  builds:"DELETE FROM builder_sheet WHERE user_id=? AND id=?",
+  characters:"DELETE FROM character WHERE user_id=? AND id=? AND creation_status='completed'"
+};
+
 import {z} from "zod";
 
 const picks=z.record(z.string(),z.string());
@@ -9,7 +14,10 @@ const counter=z.int().min(0).max(1000000);
 const counters=z.record(z.string(),counter);
 const training=z.object({level:z.int().min(1).max(20),picks,specialization:origin.optional()});
 export const builderInput=z.object({
- play:z.object({damage:counter,temp:counter,wins:counter.max(2),fails:counter.max(3),stable:z.boolean(),
+ play:z.object({
+   effects:z.array(z.object({name:z.string().max(150),level:z.int().min(0).max(9),edition,
+     duration:z.string().max(150),concentration:z.boolean(),other:z.boolean().optional()})).max(100).optional(),
+   tempSource:z.string().max(150).optional(),damage:counter,temp:counter,wins:counter.max(2),fails:counter.max(3),stable:z.boolean(),
    spent:counters,limits:counters,removed:z.array(z.string()),log:z.array(z.string()).max(12),
    previous:counter.optional(),lastRoll:counter.optional()}).optional(),
  name:z.string().trim().min(1).max(80),image:z.string(),classId:z.string().min(1),

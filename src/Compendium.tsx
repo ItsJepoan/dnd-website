@@ -1,3 +1,5 @@
+import {inCatalogue} from "./raceRules";
+import {useRaceArticle} from "./useRaceArticle";
 import {OriginTable} from "./OriginDisplay";
 import { ClassOptions, type OptionGuide } from "./ClassOptions";
 import { Infusions, type InfusionGuide } from "./Infusions";
@@ -19,7 +21,7 @@ type Section = keyof typeof subjects;
 const sections = Object.keys(subjects) as Section[];
 export type Row = {
   increases?:string;fixedSkills?:string;fixedLanguages?:string;grants?:string;
-  actionCast?:number;spellAttack?:number;ritual?:number;featFacts?:string|null;
+  duration?:string;concentration?:number;actionCast?:number;spellAttack?:number;ritual?:number;featFacts?:string|null;
   lineages?:string|null;
   id:string; edition:number; section:Section; name:string; source:string; title:string;
   parent:string|null; topic:string; page:number|null; school:string|null; classes:string|null;
@@ -145,7 +147,7 @@ function Listing({section,rows,year,q}:{section?:Section;rows:Row[];year:number;
  </>
 }
 function Page({row,rows}:{row:Row;rows:Row[]}){
- const {data,failed}=useResource<Article>("/api/reference/"+encodeURIComponent(row.id));
+ const {data,failed,base:baseSpecies}=useRaceArticle(row,rows);
  if(!data)return <Pending failed={failed}/>;
  const y=row.edition;
  const parent=rows.find(r=>r.section==="Classes"&&r.name===row.topic);
@@ -153,14 +155,13 @@ function Page({row,rows}:{row:Row;rows:Row[]}){
  const related=rows.filter(r=>r.id!==row.id&&r.section===row.section&&family(r)===family(row));
  const spellClass=row.name==="Ranger, Revised"?"Ranger":row.name;
  const spells=rows.filter(r=>r.section==="Spells"&&r.classes?.split(", ").includes(spellClass));
- const bases=rows.filter(r=>r.section==="Species"&&r.name===data.facts.Parent);
- const baseSpecies=bases.find(r=>r.source===row.source)??bases.find(core)??bases[0];
+
  const fact=(key:string,value:string)=>{
   if(key==="Variant of"&&row.section==="Backgrounds"){
    const base=rows.find(r=>r.section===row.section&&r.source===row.source&&r.name===value);
    if(base)return <Link to={href(y,row.section,base.id)}>{value}</Link>;
   }
-  if(key==="Parent"&&baseSpecies)return <Link to={href(y,"Species",baseSpecies.id)}>{value} · base {y===2014?"race":"species"} →</Link>;
+  if(key==="Parent"&&baseSpecies)return <Link to={href(y,"Species",baseSpecies.id)}>{value} · {baseSpecies.title} · base {y===2014?"race":"species"} →</Link>;
   if(key==="Class"&&parent)return <Link to={href(y,"Classes",parent.id)}>{value}</Link>;
   if(key==="Feat"&&row.section==="Backgrounds"&&y===2024){
    const name=value.split(/ \(| or /)[0];
@@ -217,7 +218,8 @@ function Page({row,rows}:{row:Row;rows:Row[]}){
 
 export default function Compendium(){
  const [params,change]=useSearchParams();
- const {data:all,failed}=useResource<Row[]>("/api/reference");
+ const {data,failed}=useResource<Row[]>("/api/reference");
+ const all=data?.filter(inCatalogue);
  const year=params.get("edition")==="2014"?2014:2024;
  const q=params.get("q")||"";
  const rows=all?.filter(r=>r.edition===year)||[];

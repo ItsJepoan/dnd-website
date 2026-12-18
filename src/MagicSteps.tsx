@@ -1,3 +1,4 @@
+import {raceParent} from "./raceRules";
 import {totalLevel,classes,prerequisite,type Extra,type Track} from "./multiclass";
 import {lazy,Suspense} from "react";
 const LevelUp=lazy(()=>import("./LevelUp").then(m=>({default:m.LevelUp})));
@@ -47,8 +48,7 @@ function Ready({loaded,savedPlay,session,action,identity,health,profile,inventor
   const edition=rules.edition==="mixed"?magic.edition??(base.edition===2014?2014:2024):rules.edition;
   const race=rows.find(r=>r.id===origin?.id);
   const bg=rows.find(r=>r.id===background?.id);
-  const parents=rows.filter(r=>r.section==="Species"&&r.edition===race?.edition&&r.name===race?.parent);
-  const parent=parents.find(r=>r.source===race?.source)??parents.find(r=>["PHB","XPHB"].includes(r.source));
+  const parent=raceParent(race,rows);
   const subId=Object.entries(training.picks).find(([key])=>key.endsWith(":Subclass"))?.[1];
   const sub=rows.find(r=>r.id===subId&&allowed(r,rules));
   const a=useArticle(base),b=useArticle(race),c=useArticle(bg),d=useArticle(sub),e=useArticle(parent);
