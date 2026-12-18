@@ -17,7 +17,7 @@ export const builderInput=z.object({
  rules:z.object({edition:z.union([edition,z.literal("mixed")]),noUA:z.boolean()}),
  origin:origin.optional(),background:origin.optional(),
  scores:assignment.extend({method:z.enum(["Standard array","Point buy","Flexible point buy","Manual","Rolled (4d6)","Rolled (d20)"]),saved:z.record(z.string(),assignment).optional()}).optional(),
- health:z.object({classId:z.string(),method:z.enum(["Rolled","Fixed"]),rolls:z.record(z.string(),z.int().min(1).max(12))}).optional(),
+ health:z.object({classId:z.string(),method:z.enum(["Rolled","Fixed","Manual"]),manual:z.record(z.string(),z.int().min(1).max(12)).optional(),rolls:z.record(z.string(),z.int().min(1).max(12))}).optional(),
  inventory:z.object({classId:z.string().optional(),armor:z.string().optional(),shield:z.string().optional(),picks,items:z.array(z.object({id:z.string(),name:z.string(),type:z.string(),description:z.string(),image}))}).optional(),
  profile:z.object({fields:picks,pictures:z.array(z.object({id:z.string(),src:image,caption:z.string()}))}).optional(),
  magic:z.object({edition:edition.optional(),books:z.record(z.string(),z.object({settings:picks,spells:z.record(z.string(),z.array(z.string()))})).optional()}).optional()
@@ -26,6 +26,25 @@ export const builderInput=z.object({
  return total<=20&&new Set([v.classId,...extra.map(c=>c.id)]).size===extra.length+1&&
    new Set(levels).size===levels.length&&extra.every(c=>c.training.level===c.at.length&&c.at.every((n,i)=>n<=total&&(!i||n>c.at[i-1])));
 },"Invalid multiclass progression");
+
+// Reassemble one owner's sheets in part order, returning only card fields from D1.
+export const cardQuery=`WITH sheets AS (
+ SELECT id,group_concat(CAST(payload AS TEXT),'') AS doc FROM
+ (SELECT id,payload FROM builder_part WHERE user_id=?1 ORDER BY id,part)
+ GROUP BY id
+)
+SELECT id,name,level,builder,species,lineage,image,classes FROM (
+ SELECT id,name,level,0 AS builder,species_id AS species,NULL AS lineage,'' AS image,
+ json_array(json_object('id',class_id,'level',level)) AS classes,created_at
+ FROM character WHERE user_id=?1 AND creation_status='completed'
+ UNION ALL
+ SELECT b.id,b.name,b.level,1,json_extract(doc,'$.origin.id'),json_extract(doc,'$.origin.lineage'),
+ json_extract(doc,'$.image'),(SELECT json_group_array(json_object('id',cid,'level',lvl)) FROM (
+ SELECT json_extract(doc,'$.classId') cid,json_extract(doc,'$.training.level') lvl
+ UNION ALL SELECT json_extract(value,'$.id'),json_extract(value,'$.training.level') FROM json_each(doc,'$.extra')
+ )),b.created_at
+ FROM builder_sheet b JOIN sheets s ON b.id=s.id WHERE b.user_id=?1
+) ORDER BY created_at DESC`;
 
 // Keep individual rows below D1's row limit even with multiple reference images.
 export function sheetStatements(db:D1Database,user:string,id:string,value:z.infer<typeof builderInput>){

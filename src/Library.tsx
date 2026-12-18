@@ -3,7 +3,7 @@ import Creator,{type Draft} from "./Creator";
 import Compendium from "./Compendium";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { BookOpen, Plus, Shield } from "lucide-react";
+import { BookOpen, Plus, Axe, Music, Sun, Leaf, Swords, Hand, ShieldCheck, BowArrow, VenetianMask, Flame, Eye, BookOpenText, Hammer, Droplet, Compass, type LucideIcon } from "lucide-react";
 import {
   abilities,
   options,
@@ -20,7 +20,17 @@ type Saved = {
   sheet: ReturnType<typeof resolveCharacter>;
   state: State;
 };
-type Summary = { builder?:number; id: string; name: string; level: number };
+import { Portrait } from "./Portrait";
+
+const emblems:Record<string,LucideIcon>={
+  Barbarian:Axe,Bard:Music,Cleric:Sun,Druid:Leaf,Fighter:Swords,Monk:Hand,
+  Paladin:ShieldCheck,Ranger:BowArrow,Rogue:VenetianMask,Sorcerer:Flame,
+  Warlock:Eye,Wizard:BookOpenText,Artificer:Hammer,"Blood Hunter":Droplet,
+};
+type Summary = {
+  classes:{id:string;name?:string;level:number}[];
+  image?:string;species?:string;lineage?:string;
+  builder?:number; id: string; name: string; level: number };
 const signed = (n: number) => (n >= 0 ? "+" + n : String(n));
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -608,14 +618,24 @@ function CharacterLibrary() {
           <div className="grid gap-4 sm:grid-cols-2">
             {list.map((ch) => (
               <Link
-                className="folio"
+                className="folio hero-card"
                 key={ch.id}
                 to={(ch.builder?"?sheet=":"?character=") + encodeURIComponent(ch.id)}
               >
-                <Shield size={23} className="mb-4 text-amber-300" />
-                <small>Level {ch.level}</small>
-                <h2>{ch.name}</h2>
-                <p>View character →</p>
+                <div>
+                  <small>Level {ch.level}{ch.classes.length>1?" · Multiclass":""}</small>
+                  <h2>{ch.name}</h2>
+                  <div className="hero-classes">
+                    {ch.classes.map(cl=>{
+                      const name=cl.name??c.entries[cl.id]?.name??"Adventurer";
+                      const Icon=emblems[name.split(" (")[0]]??Compass;
+                      return <span key={cl.id}><Icon size={18} aria-hidden/>{name}{ch.classes.length>1?" "+cl.level:""}</span>;
+                    })}
+                  </div>
+                  {ch.species&&<p>{ch.builder?ch.species:c.entries[ch.species]?.name}{ch.lineage?" · "+ch.lineage:""}</p>}
+                  <span className="hero-link">View character →</span>
+                </div>
+                <div className="hero-image"><Portrait image={ch.image??""}/></div>
               </Link>
             ))}
           </div>

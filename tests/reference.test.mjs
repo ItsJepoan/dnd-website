@@ -696,3 +696,76 @@ test("Warlock and Profane Soul share Pact Magic alongside long-rest slots",()=>{
  assert.deepEqual(plan.slots.slice(0,3),[2,0,0]);
  assert.equal(plan.parts[0].cantrips+plan.parts[1].cantrips,3);
 });
+
+test("background weapons use registered categories and follow the selected pack",()=>{
+ const {row,data}=source("Backgrounds","Gladiator","PHB");
+ const picks={"Equipment choice 10":"Unusual weapon"};
+ const field=backgroundFields(row,data,classRows,picks).find(f=>f.label==="Unusual weapon 1");
+ assert.equal(field.pool.length,38);
+ picks[field.label+"0"]="Whip";
+ assert.equal(backgroundEquipment(row,kit(data),picks)[0],"Whip");
+ picks["Equipment choice 10"]="Musical instrument";
+ assert.ok(!backgroundEquipment(row,kit(data),picks).includes("Whip"));
+ const text="A · Any Simple Weapon, 10 GP\nB · 50 GP";
+ const modern={...row,edition:2024};
+ const pack={"Starting equipment0":"A · Equipment pack"};
+ const fields=backgroundFields(modern,{facts:{},blocks:[["Starting equipment",text]]},[],pack);
+ const simple=fields.find(f=>f.label==="Simple weapon 1");
+ assert.equal(simple.pool.length,14);
+ assert.deepEqual(backgroundEquipment(modern,text,{...pack,"Simple weapon 10":"Longbow"}),["10 GP"]);
+ assert.deepEqual(backgroundEquipment(modern,text,{...pack,"Simple weapon 10":"Shortbow"}),["Shortbow","10 GP"]);
+ assert.deepEqual(backgroundEquipment(modern,text,{"Starting equipment0":"B · 50 GP","Simple weapon 10":"Shortbow"}),["50 GP"]);
+});
+
+test("class weapon choices support doubles, category restrictions and independent kit lines",()=>{
+ const kitText="(a) a martial weapon and a shield or (b) two martial weapons\nany simple melee weapon";
+ const picks={line0:"two martial weapons"};
+ const {choices}=classEquipment(kitText,picks,{});
+ const [first,second,melee]=choices.slice(1);
+ assert.ok(first.options.includes("Longbow")&&!first.options.includes("Club"));
+ assert.ok(melee.options.includes("Dagger")&&!melee.options.includes("Dart"));
+ Object.assign(picks,{[first.key]:"Rapier",[second.key]:"Rapier",[melee.key]:"Spear"});
+ assert.deepEqual(classEquipment(kitText,picks,{}).items,["Rapier","Rapier","Spear"]);
+ picks.line0="a martial weapon and a shield";
+ assert.deepEqual(classEquipment(kitText,picks,{}).items,["Rapier","a shield","Spear"]);
+});
+
+import {boosts,knownOptions,skillCode} from "../src/proficiencies.ts";
+test("creator filters inherited and flexible boosts, fixed grants and selected languages",()=>{
+ const sql=readFileSync(new URL("../worker/index.ts",import.meta.url),"utf8").match(/SELECT a\.id,[\s\S]*?COLLATE NOCASE, a.source/)[0];
+ const rows=db.prepare(sql).all();
+ const get=(name,source)=>rows.find(r=>r.name===name&&r.source===source);
+ const high=get("High Elf","PHB");
+ assert.ok(boosts(high,rows,"Intelligence")&&boosts(high,rows,"Dexterity"));
+ assert.ok(!boosts(high,rows,"Strength"));
+ assert.ok(boosts(get("Half-Elf","PHB"),rows,"Wisdom"));
+ assert.ok(!boosts(get("Elf","XPHB"),rows,"Dexterity"));
+ assert.ok(boosts(get("Acolyte","XPHB"),rows,"Charisma"));
+ assert.ok(!boosts(get("Acolyte","PHB"),rows,"Charisma"));
+ const known=knownOptions({origin:{id:high.id,picks:{Languages0:"Giant"}},background:{id:get("Acolyte","XPHB").id,picks:{}},
+   classId:get("Ranger","XPHB").id,training:{level:4,picks:{"2:Language 1":"Infernal","1:Skill proficiency 1":"Survival","4:Skilled 1":"Arcana","4:Feat language 1":"Goblin"}}},rows);
+ for(const value of ["Perception","Elvish","Giant","Insight","Religion","Infernal","Survival","Arcana","Goblin"])assert.ok(known.has(value),value);
+ assert.ok(!known.has("Stealth"));
+ assert.equal(skillCode("Persuasion"),"CHA");
+ assert.equal(skillCode("Sleight of Hand"),"DEX");
+});
+test("manual hit dice respect each class, retain rolls and apply CON once",()=>{
+ const ctx=spellContext("Wizard","PHB",2);
+ const base=source("Classes","Fighter","PHB");
+ ctx.extra=[{base,id:base.row.id,at:[2],training:{level:1,picks:{}}}];
+ const state={classId:ctx.base.row.id,method:"Manual",manual:{2:10,3:6},rolls:{2:3,3:1}};
+ assert.equal(healthPlan(ctx,2,state).total,28);
+ assert.equal(healthPlan(ctx,2,{...state,method:"Rolled"}).total,16);
+ assert.equal(healthPlan(ctx,2,{...state,manual:{2:10,3:7}}).missing,1);
+});
+import {preparations} from "../src/restRules.ts";
+test("rest preparation follows class and edition",()=>{
+  for(const book of ["PHB","XPHB"]){
+    for(const name of ["Druid","Cleric","Wizard","Paladin","Ranger","Bard"]){
+      const plan=spellPlan(spellContext(name,book),emptyBook,{CHA:3,WIS:3,INT:3});
+      const result=preparations(plan,book==="XPHB");
+      const excluded=name==="Bard"||name==="Ranger"&&book==="PHB";
+      assert.deepEqual(result.map(r=>r.single),excluded?[]:[book==="XPHB"&&["Paladin","Ranger"].includes(name)],name+book);
+    }
+  }
+});

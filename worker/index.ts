@@ -1,4 +1,4 @@
-import {builderInput,readSheet,sheetStatements} from "./builder.js";
+import {cardQuery,builderInput,readSheet,sheetStatements} from "./builder.js";
 import { Hono, type MiddlewareHandler } from "hono";
 import { createAuth, type AuthSession } from "./auth/index.js";
 import { adminActions } from "./auth/actions.js";
@@ -102,6 +102,15 @@ app.get("/api/reference", requireSession, async (c) => {
       json_extract(a.detail,'$.facts.Parent') AS parent,
       json_extract(a.detail,'$.facts.School') AS school,
       json_extract(a.detail,'$.facts.Classes') AS classes,
+      CASE WHEN a.section IN ('Species','Backgrounds') THEN coalesce(json_extract(a.detail,'$.facts.Abilities'),
+        (SELECT json_extract(b.value,'$[1]') FROM json_each(a.detail,'$.blocks') b WHERE json_extract(b.value,'$[0]')='Ability Score Increase' LIMIT 1)) END AS increases,
+      CASE WHEN a.section='Backgrounds' THEN json_extract(a.detail,'$.facts.Skills') END AS fixedSkills,
+      CASE WHEN a.section IN ('Species','Backgrounds') THEN coalesce(json_extract(a.detail,'$.facts.Languages'),
+        (SELECT json_extract(b.value,'$[1]') FROM json_each(a.detail,'$.blocks') b WHERE json_extract(b.value,'$[0]')='Languages' LIMIT 1)) END AS fixedLanguages,
+      CASE WHEN a.section IN ('Species','Subclasses','Feats') AND a.detail LIKE '%proficien%' THEN (
+        SELECT json_group_array(json(b.value)) FROM json_each(a.detail,'$.blocks') b
+        WHERE json_extract(b.value,'$[1]') LIKE '%proficien%skill%'
+      ) END AS grants,
       CASE WHEN a.section='Spells' THEN json_extract(a.detail,'$.facts.Ritual')='Yes' END AS ritual,
       CASE WHEN a.section='Spells' AND a.topic='Cantrips' THEN a.detail LIKE '%spell attack%' END AS spellAttack,
       CASE WHEN a.section='Spells' THEN json_extract(a.detail,'$.facts.Casting') LIKE '1 action%' END AS actionCast,
@@ -159,15 +168,19 @@ app.put("/api/builds/:id",requireSession,async c=>{
 
 app.get("/api/characters", requireSession, async (c) => {
   const rows = await c.env.dnd_players
-    .prepare(
-      `SELECT id,name,level,builder FROM (
-       SELECT id,name,level,0 AS builder,created_at FROM character WHERE user_id=?1 AND creation_status='completed'
-       UNION ALL SELECT id,name,level,1,created_at FROM builder_sheet WHERE user_id=?1
-     ) ORDER BY created_at DESC`,
-    )
+    .prepare(cardQuery)
     .bind(c.get("user").id)
-    .all();
-  return c.json(rows.results);
+    .all<{builder:number;species:string|null;classes:string}>();
+  const cards=rows.results.map(row=>({...row,classes:JSON.parse(row.classes) as {id:string;level:number}[]}));
+  const ids=new Set(cards.filter(r=>r.builder).flatMap(r=>[r.species,...r.classes.map(cl=>cl.id)]));
+  const names=new Map<string,string>();
+  if(ids.size){
+    const articles=await c.env.dnd_content.prepare("SELECT id,name FROM article WHERE id IN (SELECT value FROM json_each(?))")
+      .bind(JSON.stringify([...ids])).all<{id:string;name:string}>();
+    for(const a of articles.results)names.set(a.id,a.name);
+  }
+  return c.json(cards.map(r=>r.builder?{...r,species:names.get(r.species??""),
+    classes:r.classes.map(cl=>({...cl,name:names.get(cl.id)}))}:r));
 });
 
 app.get("/api/characters/:id", requireSession, async (c) => {

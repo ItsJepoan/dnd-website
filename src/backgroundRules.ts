@@ -1,3 +1,4 @@
+import {backgroundEquipment,kit as startingKit} from "./equipment.ts";
 import type {Article,Row} from "./Compendium";
 import {artisan,instruments,skills} from "./classRules.ts";
 
@@ -81,17 +82,17 @@ export function backgroundFields(row:Row,data:Article,rows:Row[],picks:Record<st
     if(Languages==="Any Standard")add("Languages",languages.filter(l=>!exotic.includes(l)));
     else if(/exotic language/i.test(Languages)){
       add("Exotic language",exotic);
-      add("Languages",languages.filter(l=>l!==picks["Exotic language0"]));
-    }else add("Languages",/^(choose one of|one of your choice of)/i.test(Languages)?specific:languages.filter(l=>!Languages.startsWith(l+" and")),/two|any 2/i.test(Languages)?2:1);
+      add("Languages",languages);
+    }else add("Languages",/^(choose one of|one of your choice of)/i.test(Languages)?specific:languages,/two|any 2/i.test(Languages)?2:1);
   }
-  if(picks["Tool proficiency0"]==="Additional language")add("Extra language",languages.filter(l=>l!==picks.Languages0));
+  if(picks["Tool proficiency0"]==="Additional language")add("Extra language",languages);
   if(/Dark Gift/i.test(Feat)){
     const gifts=rows.filter(r=>r.section==="Feats"&&r.source==="RHW"&&r.topic==="Feats").map(r=>r.name);
     add("Granted feat",[...(Feat.includes(" or ")?[Feat.split(" or ")[0]]:[]),...gifts]);
   }else if(Feat.includes(", "))add("Granted feat",Feat.split(", "));
-  if((picks["Granted feat0"]||Feat)==="Skilled")add("Skilled",[...skills.filter(s=>!Skills.includes(s)),...tools],3);
+  if((picks["Granted feat0"]||Feat)==="Skilled")add("Skilled",[...skills,...tools],3);
   if((picks["Granted feat0"]||Feat)==="Musician")add("Musician",instruments.filter(s=>s!==picks["Tool proficiency0"]),3);
-  const kit=data.blocks.find(([h])=>h==="Starting equipment")?.[1]||"";
+  const kit=startingKit(data);
   if(edition===2024){
     add("Starting equipment",kit.split("\n").filter(l=>/^[AB] ·/.test(l)).map(l=>l.startsWith("A")?"A · Equipment pack":l));
     if(picks["Starting equipment0"]?.startsWith("A")&&/Crystal or Wand/.test(kit))add("Arcane focus",["Crystal","Wand"]);
@@ -102,5 +103,6 @@ export function backgroundFields(row:Row,data:Article,rows:Row[],picks:Record<st
       for(const group of new Set(choices.map(l=>l.match(/\d+/)?.[0])))if(group)add("Equipment "+group,choices.filter(l=>l.startsWith("Choice "+group)));
     }
   }
+  backgroundEquipment(row,kit,picks,add);
   return fields;
 }

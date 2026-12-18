@@ -1,3 +1,4 @@
+import {SkillText} from "./SkillText";
 import {classes,totalLevel} from "./multiclass";
 import {lazy,Suspense} from "react";
 import type {Session} from "./PlaySheet";
@@ -16,7 +17,7 @@ import {OriginTable} from "./OriginDisplay";
 import {FeatureText} from "./ClassInfo";
 
 function Facts({entries}:{entries:Record<string,string>}){
-  return <div className="trait-lines">{Object.entries(entries).filter(([,v])=>v).map(([key,v])=><div key={key}><strong>{key}</strong><span>{v}</span></div>)}</div>
+  return <div className="trait-lines">{Object.entries(entries).filter(([,v])=>v).map(([key,v])=><div key={key}><strong>{key}</strong><span>{/skill|expertise|proficiency/i.test(key)?<SkillText text={v}/>:v}</span></div>)}</div>
 }
 function Source({source}:{source:SpellSource}){
   const {row,data}=source;

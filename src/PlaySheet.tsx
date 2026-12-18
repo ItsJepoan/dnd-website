@@ -1,3 +1,6 @@
+import {FlameKindling} from "lucide-react";
+import {Rest} from "./Rest";
+import {hitDice} from "./restRules";
 import {totalLevel,classes} from "./multiclass";
 import {useEffect,useState,type ReactNode} from "react";
 import type {Draft} from "./Creator";
@@ -159,10 +162,10 @@ export default function PlaySheet(props:SheetProps){
    const used=p.spent[key]||0;
    return <div className="play-buttons">
      <button disabled={!!cap&&!left} aria-label={"Use "+name} onClick={()=>{
-       let next=spend(p,key);
+       let next=cap?spend(p,key):p;
        let line="Used "+name;
        if(name==="Second Wind"&&max){
-         const gain=roll(10)+level;
+         const gain=roll(10)+(classes(ctx).find(c=>c.base.row.name==="Fighter")?.training.level??level);
          next=heal(next,max,gain);line+=" · +"+Math.min(gain,p.damage)+" HP";
        }
        if(/^(?:\d+ )?potion of healing$/i.test(name)&&max){
@@ -238,7 +241,7 @@ export default function PlaySheet(props:SheetProps){
     </div>}
     <div className="play-buttons">{base.map(a=><button key={a} onClick={()=>apply(p,a)}>{a}</button>)}</div>
     {list.filter(t=>t.kind===kind&&(t.limit||t.name==="Action Surge"||kind!=="Free actions & triggers"||/no action|without an action|when you (hit|take|roll|make)|once per turn|once on each|once on your turn/i.test(t.body))).map(t=>
-      <article key={t.key} className="play-row"><details><summary>{t.name}</summary><p>{t.body}</p></details>
+      <article key={t.key+t.name} className="play-row"><details><summary>{t.name}</summary><p>{t.body}</p></details>
         {counter(t.key,t.limit,t.name,t.short)}</article>)}
     {Object.keys(p.limits).filter(key=>key.startsWith("custom:"+kind+":")).map(key=>{
       const name=key.slice(kind.length+8);
@@ -262,23 +265,14 @@ export default function PlaySheet(props:SheetProps){
      <button>Add action</button>
    </form>
  </section>;
- function rest(long:boolean){
-   const spent={...p.spent};
-   for(const key of Object.keys(spent)){
-     if(key.startsWith("item:"))continue;
-     const trait=list.find(t=>t.key===key);
-     if(long||key.includes("Signature Spells")||key.startsWith("pact:"))delete spent[key];
-     else if(trait?.short){
-       if(ctx.base.row.edition===2024&&["Second Wind","Rage","Wild Shape","Channel Divinity"].some(n=>trait.name.endsWith(n)))spent[key]=Math.max(0,spent[key]-1);
-       else delete spent[key];
-     }
-   }
-   void apply({...p,spent,...(long?{temp:0,damage:0}:{})},long?"Long rest":"Short rest",{},true)
- }
- const controls=<div className="folio-vitals">
+ const pools=hitDice(hp,p);
+ const controls=<div className="camp-header"><div className="folio-vitals">
    <div><button onClick={()=>open("Level up")} aria-label="Level up" disabled={down||saving||level>=20}><small>Level</small><b>{level}</b></button></div>
    <div><button onClick={()=>open("Armor Class")} aria-label="Armor Class" disabled={down||saving}><small>Armor Class</small><b>{ac.value??"—"}</b></button></div>
-   <div><button onClick={()=>open("Hit points")} aria-label="Hit points" disabled={down||saving||!max}><small>HP</small><b>{current}/{max||"—"}</b><small>{p.temp?"+"+p.temp+" temp":hp.dice}</small></button></div>
+   <div><button onClick={()=>open("Hit points")} aria-label="Hit points" disabled={down||saving||!max}><small>HP</small><b>{current}/{max||"—"}</b><small>{p.temp?"+"+p.temp+" temp":""}</small></button></div>
+ </div>
+ <div className="camp-bar"><span>Hit Dice <b>{pools.map(d=>d.left+"/"+d.total+" d"+d.size).join(" · ")}</b></span>
+ <button onClick={()=>open("Rest")} disabled={down||saving}><FlameKindling size={18}/> Rest</button></div>
  </div>;
  return <div className="class-step appearance review playing">
    <div className="folio-title"><h1>Character Sheet</h1>
@@ -289,7 +283,7 @@ export default function PlaySheet(props:SheetProps){
    <fieldset disabled={saving}>
    {down?deathPanel:<>
     {!max&&<p>Complete Constitution and hit points in Edit Character to enable health tracking.</p>}
-    {tab==="Home"&&<><div className="play-buttons"><button onClick={()=>open("Rest")}>Rest</button>
+    {tab==="Home"&&<><div className="play-buttons">
      {!!p.log.length&&<details><summary>Recent activity</summary>{p.log.map((line,i)=><p key={i}>{line}</p>)}</details>}</div>{abilities}</>}
     {tab==="Class"&&<div className="folio-pages">{classInfo}</div>}
     {tab==="Origin"&&<div className="folio-pages">{origins}</div>}
@@ -298,12 +292,10 @@ export default function PlaySheet(props:SheetProps){
     {tab==="Actions"&&actions}
    </>}
    </fieldset>
-   {!down&&modal&&<Overlay title={modal} close={close}><fieldset disabled={saving} className="play-modal">
+   {!down&&modal==="Rest"&&<Rest {...props} session={{...session,state:p}} list={list} close={close}/>}
+   {!down&&modal&&modal!=="Rest"&&<Overlay title={modal} close={close}><fieldset disabled={saving} className="play-modal">
      {message&&<p role="alert">{message}</p>}
-     {modal==="Hit points"?healthMenu:modal==="Armor Class"?<><p>{ac.text}</p>{equipment(true)}</>:modal==="Rest"?<div className="play-controls">
-       <p>Short rests restore supported class resources and Pact Magic slots. Long rests restore HP, spell slots and tracked abilities, and clear temporary HP.</p>
-       <button onClick={()=>rest(false)}>Short rest</button><button onClick={()=>rest(true)}>Long rest</button></div>:
-       <LevelUp {...props} session={{...session,state:p}} close={close}/>}
+     {modal==="Hit points"?healthMenu:modal==="Armor Class"?<><p>{ac.text}</p>{equipment(true)}</>:<LevelUp {...props} session={{...session,state:p}} close={close}/>}
    </fieldset></Overlay>}
    {item&&!down&&<ItemEditor initial={item} close={close} save={value=>{
      const items=item.id?inv.items.map(i=>i.id===value.id?value:i):[...inv.items,value];

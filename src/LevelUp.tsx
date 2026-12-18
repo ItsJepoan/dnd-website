@@ -1,3 +1,4 @@
+import {Known,knownOptions} from "./proficiencies";
 import {useState} from "react";
 import type {SheetProps} from "./PlaySheet";
 import {useResource} from "./useResource";
@@ -75,7 +76,10 @@ function Advance({base,count,ctx,rows,rules,session,hp,scores,book,close,builder
  const [training,setTraining]=useState({picks:{},...existing?.training,level});
  const [nextBook,setBook]=useState(book);
  const [rolls,setRolls]=useState<Record<number,number>>({});
- const [fixed,setFixed]=useState(hp.state.method==="Fixed");
+ const [method,setMethod]=useState(hp.state.method);
+ const fixed=method==="Fixed";
+ const [manual,setManual]=useState<Record<number,number>>({});
+ const results=method==="Manual"?manual:rolls;
  const subId=Object.entries(training.picks).find(([key])=>key.endsWith(":Subclass"))?.[1];
  const row=rows.find(r=>r.id===subId&&allowed(r,rules));
  const {data,failed}=useResource<Article>(row&&row.id!==existing?.sub?.row.id?"/api/reference/"+encodeURIComponent(row.id):"");
@@ -92,8 +96,9 @@ function Advance({base,count,ctx,rows,rules,session,hp,scores,book,close,builder
  const die=Number(base.data.facts["Hit die"].match(/d(\d+)/i)?.[1]);
  const average=die/2+1;
  const values=Object.fromEntries(hp.levels.flatMap(l=>l.level>1&&l.value?[[l.level,l.value]]:[]));
- for(const n of added)if(fixed||rolls[n])values[n]=fixed?average:rolls[n];
- const health={...hp.state,method:hp.state.method==="Fixed"&&(fixed||!count)?"Fixed" as const:"Rolled" as const,rolls:values};
+ for(const n of added)if(fixed||results[n])values[n]=fixed?average:results[n];
+ const health=!count?hp.state:method==="Manual"?{...hp.state,method,manual:values}:
+   {...hp.state,method:hp.state.method==="Fixed"&&fixed?"Fixed" as const:"Rolled" as const,rolls:values};
  const total=healthPlan(next,mods.CON,health).total;
  const magic=spellPlan(next,nextBook,mods);
  const edition=ctx.catalog[0]?.edition===2014?2014:2024;
@@ -114,7 +119,7 @@ function Advance({base,count,ctx,rows,rules,session,hp,scores,book,close,builder
    const shift=(n:number)=>n-at.filter(v=>v<n).length;
    const remaining=serialize().filter(c=>c.id!==id).map(c=>({...c,at:c.at.map(shift)}));
    const rolls=Object.fromEntries(hp.levels.flatMap(l=>l.level>1&&l.value&&!at.includes(l.level)?[[shift(l.level),l.value]]:[]));
-   if(await session.save({extra:remaining,health:{...health,rolls}}))close();
+   if(await session.save({extra:remaining,health:{...health,rolls,manual:health.method==="Manual"?rolls:undefined}}))close();
  }
  function fields(special:boolean){
    const source=special?spec:plan;
@@ -137,24 +142,33 @@ function Advance({base,count,ctx,rows,rules,session,hp,scores,book,close,builder
    {!!count&&<>
      <h3>Hit points · {hp.total??"—"} → {total??"—"}</h3>
      <div className="play-buttons">
-       <button aria-pressed={fixed} onClick={()=>setFixed(true)}>Fixed +{average}{count>1?" per level":""}</button>
-       <button aria-pressed={!fixed} onClick={()=>{setFixed(false);setRolls(Object.fromEntries(added.map(n=>[n,roll(die)])))}}>Roll {count}d{die}</button>
+       <button aria-pressed={fixed} onClick={()=>setMethod("Fixed")}>Fixed +{average}{count>1?" per level":""}</button>
+       <button aria-pressed={method==="Rolled"} onClick={()=>{setMethod("Rolled");setRolls(Object.fromEntries(added.map(n=>[n,roll(die)])))}}>Roll {count}d{die}</button>
+       <button aria-pressed={method==="Manual"} onClick={()=>setMethod("Manual")}>Manual</button>
      </div>
-     {!fixed&&<p>{added.map(n=>"Level "+n+" · "+(rolls[n]??"—")).join(" / ")}</p>}
+     {method==="Manual"&&added.map(n=><label key={n}>Level {n} · d{die} <input type="number" min={1} max={die} value={manual[n]??""} onChange={e=>{
+       const next={...manual},v=e.target.valueAsNumber;
+       if(Number.isNaN(v))delete next[n];
+       else if(Number.isInteger(v)&&v>=1&&v<=die)next[n]=v;
+       setManual(next);
+     }}/></label>)}
+     {method==="Rolled"&&<p>{added.map(n=>"Level "+n+" · "+(rolls[n]??"—")).join(" / ")}</p>}
    </>}
    {extra.length>0&&<>
      <p>Extra Attack sources don’t stack. {ctx.base.row.edition===2014?"Keep your first Unarmored Defense.":"Use one AC formula at a time."}</p>
      {classes(next).filter(c=>["Paladin","Cleric"].includes(c.base.row.name)).length===2&&<p>{ctx.base.row.edition===2014?"Channel Divinity options share one pool of uses.":"Cleric and Paladin track Channel Divinity separately."}</p>}
      {!magic.groups.some(hasSpells)&&<p>No spellcasting at these class levels.</p>}
    </>}
+   <Known.Provider value={knownOptions({classId:ctx.base.row.id,training:next.training,extra:next.extra,origin:ctx.origin,background:ctx.background},rows)}>
    {fields(false)}
    {failed&&<p role="alert">Could not load subclass.</p>}
    {sub&&<><h2>{sub.row.name}</h2>{fields(true)}</>}
+   </Known.Provider>
    {magic.groups.some(hasSpells)&&<details open={!!extra.length}><summary>Spells · review choices</summary>
      <Spellbook ctx={next} modifiers={mods} book={nextBook} save={setBook}/>
    </details>}
    <p>{builder?"You can edit additional classes from Multiclass before confirming.":"Current damage and expended uses carry over."}</p>
-   <button disabled={session.saving||(!fixed&&added.some(n=>!rolls[n]))||!!row&&row.id!==sub?.row.id||start+count>20} onClick={confirm}>
+   <button disabled={session.saving||(!fixed&&added.some(n=>!results[n]))||!!row&&row.id!==sub?.row.id||start+count>20} onClick={confirm}>
      {builder?count?"Add "+base.row.name+" "+level:"Save class":"Confirm level "+(start+count)}</button>
    {!count&&<button onClick={remove}>Remove {base.row.name}</button>}
  </>

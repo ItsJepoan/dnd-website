@@ -1,3 +1,5 @@
+import {SkillText} from "./SkillText";
+import {Known,knownOptions} from "./proficiencies";
 import type {Play} from "./playRules";
 import type {Health} from "./characterStats";
 import AppearanceStep,{type Profile} from "./AppearanceStep";
@@ -22,27 +24,8 @@ import type { Row, Article } from "./Compendium";
 import { useResource } from "./useResource";
 import "./creator.css";
 
-const presets = ["Forest warden", "Sun knight", "Moon seer", "Ember rogue"];
-function Portrait({image}: {image:string}) {
-  if (image.startsWith("data:image/jpeg;base64,")) return <img alt="" src={image}/>;
-  const i = presets.indexOf(image);
-  if (i<0) return <svg viewBox="0 0 100 100" aria-hidden="true">
-    <path fill="#19161a" d="M3 100Q6 79 32 74L38 64Q31 59 30 49Q23 45 26 36L25 25Q30 9 50 9Q73 9 75 29L74 36Q77 46 70 49Q69 59 62 64L68 74Q94 79 97 100Z"/>
-  </svg>;
-  const color=["#327567","#956036","#695595","#9c3942"][i];
-  return <svg viewBox="0 0 100 100" aria-hidden="true">
-    <rect width="100" height="100" fill={color}/>
-    <circle cx="50" cy="45" r="38" fill="#ffdb96"/>
-    <path fill="#201924" d="M0 100L5 82 25 70 18 58Q19 22 50 6Q81 22 82 58L75 70 95 82 100 100Z"/>
-    <path fill={color} d="M19 58Q23 21 50 6Q79 23 81 58L50 27ZM0 100L5 82 24 72 50 93 76 72 95 82 100 100Z"/>
-    <path fill="#fff1ad" d="M32 46L46 50Q37 56 32 46M68 46L54 50Q63 56 68 46"/>
-    {i===0&&<path stroke="#422b24" strokeWidth="4" fill="none" d="M33 35L14 17 12 3M14 17L4 13M67 35L86 17 88 3M86 17L96 13"/>}
-    {i===1&&<path fill="#eaba65" d="M18 10L40 29 50 14 60 29 82 10 71 40 56 41 50 70 44 41 29 40Z"/>}
-    {i===2&&<path fill="#fff2ca" d="M41 15Q50 29 59 15Q50 40 41 15M28 52Q50 86 72 52L61 81 50 88 39 81Z"/>}
-    {i===3&&<path fill={color} d="M27 62L50 54 73 62 50 85Z"/>}
-    <path fill="#f3c274" d="M50 84L56 90 50 98 44 90Z"/>
-  </svg>
-}
+import { presets } from "./portraitPresets";
+import { Portrait } from "./Portrait";
 
 function Picker({choose,close}:{choose:(s:string)=>void;close:()=>void}){
   const [error,setError]=useState("");
@@ -69,7 +52,7 @@ function Preview({row,lineage,close,add}:{row:Row;lineage?:string;close:()=>void
   return <Overlay title={lineage?row.name+" · "+lineage:row.name} close={close} action={<button className="action" disabled={!data} onClick={add}>Add {kind}</button>}>
     <small>{row.title} · {row.edition} rules</small>
     {data?kind==="Class"?<ClassInfo data={data}/>:<><div className="origin-heading"><p className="my-4">{data.summary}</p>{row.section==="Species"&&<RaceArt name={row.name}/>}</div>
-      <dl>{(kind==="Background"?["Abilities","Skills","Tools","Feat","Feature"]:["Size","Speed","Abilities","Creature type"]).map(k=>data.facts[k]&&<div key={k}><dt>{k}</dt><dd>{data.facts[k]}</dd></div>)}</dl>
+      <dl>{(kind==="Background"?["Abilities","Skills","Tools","Feat","Feature"]:["Size","Speed","Abilities","Creature type"]).map(k=>data.facts[k]&&<div key={k}><dt>{k}</dt><dd>{k==="Skills"?<SkillText text={data.facts[k]}/>:data.facts[k]}</dd></div>)}</dl>
       <details><summary>Core {kind.toLowerCase()} traits</summary>
         {Object.entries(data.facts).map(([k,v])=><p key={k}><strong>{k}</strong> · {v}</p>)}
       </details>
@@ -266,6 +249,7 @@ export default function Creator({user,initial,sheet,readOnly=false}:{readOnly?:b
     </div>;
   return <main className="creator">
     {header}
+    <Known.Provider value={knownOptions(draft,data??[])}>
     {screen!=="review"&&identity}
     {warning&&<p role="alert">This tab couldn’t save your draft. Refreshing may lose changes.</p>}
     {readOnly&&!selected?<p role="status">{failed||data?"Unable to load this character’s class.":"Loading character…"}</p>:
@@ -301,5 +285,6 @@ export default function Creator({user,initial,sheet,readOnly=false}:{readOnly?:b
     {preview&&<Preview row={preview} close={()=>show(undefined)} add={()=>{
       update({classId:preview.id,training:preview.id===draft.classId?draft.training:undefined});navigate("level");show(undefined);window.scrollTo(0,0);
     }}/>}
+    </Known.Provider>
   </main>
 }

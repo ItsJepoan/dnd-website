@@ -1,13 +1,16 @@
+import {useContext} from "react";
+import {Known,skillCode} from "./proficiencies";
 import {useState} from "react";
 import {Check} from "lucide-react";
 import type {Field,Option} from "./classRules";
 
 type Props={fields:Field[];picks:Record<string,string>;save:(key:string,id:string)=>void};
 function ChoiceGroup({fields,picks,save,label}:{label:string}&Props){
+  const known=useContext(Known);
   const [query,filter]=useState("");
   const [book,setBook]=useState("");
   const options=new Map<string,Option>();
-  for(const field of fields)for(const o of field.options)options.set(o.id,o);
+  for(const field of fields)for(const o of [...field.options,...(field.blocked??[]).filter(o=>skillCode(o.name)||/language/i.test(label))])options.set(o.id,o);
   const books=[...new Set([...options.values()].map(o=>o.title).filter(Boolean))].sort();
   const source=books.includes(book)?book:"";
   const searchable=options.size>10||!!books.length;
@@ -25,7 +28,7 @@ function ChoiceGroup({fields,picks,save,label}:{label:string}&Props){
     <div className="choice-title">{label} · {picked.length} / {fields.length}{fields[0].later?" · Optional for now":""}</div>
     {!!picked.length&&<div className="choice-picked">{picked.map(f=>{
       const o=options.get(picks[f.key]);
-      return <button key={f.key} onClick={()=>save(f.key,"")} aria-label={"Remove "+o?.name}>{o?.name}{o?.title&&" · "+o.title} ×</button>
+      return <button key={f.key} onClick={()=>save(f.key,"")} aria-label={"Remove "+o?.name}>{o?.name}{o&&skillCode(o.name)&&<small className="skill-code">{skillCode(o.name)}</small>}{o?.title&&" · "+o.title} ×</button>
     })}</div>}
     {!slot&&<p>Deselect an option to replace it.</p>}
     {books.length>1&&<select className="choice-source" aria-label={label+" source"} value={source} onChange={e=>setBook(e.target.value)}>
@@ -38,9 +41,10 @@ function ChoiceGroup({fields,picks,save,label}:{label:string}&Props){
       <div className="origin-cards">{items.map(o=>{
         const active=picked.find(f=>picks[f.key]===o.id);
         const target=active||slot;
-        return <button key={o.id} aria-pressed={!!active} disabled={!target}
+        const reason=!active&&(!/expertise/i.test(label)&&known.get(o.name)||slot?.blocked?.some(b=>b.id===o.id)&&"another choice");
+        return <button key={o.id} aria-label={skillCode(o.name)?o.name:undefined} aria-pressed={!!active} disabled={!target||!!reason}
           onClick={()=>{if(target)save(target.key,active?"":o.id);filter("")}}>
-          <span className="option-copy"><strong>{o.name}</strong>{o.detail&&<span>{o.detail}</span>}</span>
+          <span className="option-copy"><strong>{o.name}{skillCode(o.name)&&<small className="skill-code">{skillCode(o.name)}</small>}</strong>{reason&&<span className="known-option">{skillCode(o.name)?"Already proficient":"Already known"} · {reason}</span>}{o.detail&&<span>{o.detail}</span>}</span>
           <span className="choice-mark">{active&&<Check size={13}/>}</span>
         </button>
       })}</div>

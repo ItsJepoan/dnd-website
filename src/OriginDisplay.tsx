@@ -1,3 +1,5 @@
+import {useContext} from "react";
+import {Known,skillCode} from "./proficiencies";
 import {useState} from "react";
 import {Dices, MountainSnow, Check} from "lucide-react";
 import "./origin-display.css";
@@ -44,6 +46,7 @@ const scales:Record<string,string>={
 export function OriginChoices({label,pool,chosen,select,kit,scores,descriptions}:{
   label:string;pool:string[];chosen:string[];select:(key:string,v:string)=>void;kit?:string;scores?:string;descriptions:Record<string,string>
 }){
+  const known=useContext(Known);
   const dragon=label==="Draconic Ancestry";
   const single=chosen.length===1;
   const [query,filter]=useState("");
@@ -65,15 +68,16 @@ export function OriginChoices({label,pool,chosen,select,kit,scores,descriptions}
     <div className={"origin-cards"+(searchable?" searchable":"")} role="group" aria-label={label}>{visible.map(value=>{
       const [name,damage,breath]=value.split(" · ");
       const active=chosen.includes(value);
+      const reason=!active&&known.get(value);
       const equipment=label==="Starting equipment";
       const ability=label==="Ability increases";
       const detail=equipment?kit?.split("\n").find(s=>s.startsWith(name+" · "))?.slice(4):
         ability?(value==="+2 / +1"?"Two different abilities":"All three abilities"):
         descriptions[value]||value.split(" · ").slice(1).join(" · ");
-      return <button key={value} type="button" aria-pressed={active} disabled={!single&&!active&&empty<0}
+      return <button key={value} type="button" aria-pressed={active} aria-label={skillCode(value)?value:undefined} disabled={!!reason||!single&&!active&&empty<0}
         onClick={()=>{select(label+(single?0:active?chosen.indexOf(value):empty),active?"":value);filter("")}}>
         {dragon&&<span className="scale" style={{backgroundColor:scales[name]||"#c7a773"}}/>}
-        <span className="option-copy"><strong>{dragon?name+" Dragon":equipment?(name==="A"?"A · Equipment":"B · Gold"):name}</strong>
+        <span className="option-copy"><strong>{dragon?name+" Dragon":equipment?(name==="A"?"A · Equipment":"B · Gold"):name}{skillCode(value)&&<small className="skill-code">{skillCode(value)}</small>}</strong>{reason&&<span className="known-option">{skillCode(value)?"Already proficient":"Already known"} · {reason}</span>}
           {dragon?<><span>{damage} damage &amp; resistance</span>{breath&&<span>Breath · {breath}</span>}</>:detail&&<span>{detail}</span>}
         </span>
         <span className="choice-mark">{active&&<Check size={13}/>}</span>

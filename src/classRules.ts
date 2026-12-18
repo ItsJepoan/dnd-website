@@ -1,3 +1,5 @@
+import {fixedSkills,grantedSkills} from "./proficiencies.ts";
+import {weaponNames} from "./weapons.ts";
 import {gains,keyName} from "./multiclass.ts";
 import type { Article, Row } from "./Compendium";
 
@@ -7,7 +9,7 @@ export function allowed(row:Row,rules:Rules){
   return (rules.edition==="mixed"||rules.edition===row.edition)&&(!rules.noUA||row.source!=="UA");
 }
 export type Option = {id:string;name:string;detail?:string;title?:string};
-export type Field = {key:string;label:string;options:Option[];later?:boolean};
+export type Field = {key:string;label:string;options:Option[];blocked?:Option[];later?:boolean};
 export type Feature = {level:number;name:string;body:string;fields:Field[]};
 export const skills="Acrobatics|Animal Handling|Arcana|Athletics|Deception|History|Insight|Intimidation|Investigation|Medicine|Nature|Perception|Performance|Persuasion|Religion|Sleight of Hand|Stealth|Survival".split("|");
 export const instruments="Bagpipes|Drum|Dulcimer|Flute|Horn|Lute|Lyre|Pan Flute|Shawm|Viol".split("|");
@@ -68,17 +70,17 @@ export function classPlan(row:Row,article:Article,rows:Row[],draft:ClassDraft,ru
   function feature(level:number,name:string,body=""){
     const fields:Field[]=[];
     features.push({level,name,body,fields});
-    return (label:string,options:Option[],later=false)=>{
+    return (label:string,options:Option[],later=false,blocked:Option[]=[])=>{
       const key=level+":"+label;
       const choice=options.find(o=>o.id===draft.picks[key]);
       if(choice)picks[key]=choice.id;
-      fields.push({key,label,options,later});
+      fields.push({key,label,options,later,blocked});
       return choice;
     };
   }
   function multiple(add:ReturnType<typeof feature>,label:string,count:number,pool:string[],used:string[]=[],later=false){
     for(let i=1;i<=count;i++){
-      const choice=add(label+" "+i,options(pool.filter(s=>!used.includes(s))),later);
+      const choice=add(label+" "+i,options(pool.filter(s=>!used.includes(s))),later,options(pool.filter(s=>used.includes(s))));
       if(choice)used.push(choice.name);
     }
   }
@@ -114,7 +116,7 @@ export function classPlan(row:Row,article:Article,rows:Row[],draft:ClassDraft,ru
         multiple(add,"Rite",1,choices,rites);
       }
       if(title.startsWith("Primal Knowledge")){
-        const choice=add("Additional proficiency",options(skills.filter(s=>skillText.includes(s)&&!trained.includes(s))),!modern);
+        const choice=add("Additional proficiency",options(skills.filter(s=>skillText.includes(s)&&!trained.includes(s))),!modern,options(skills.filter(s=>skillText.includes(s)&&trained.includes(s))));
         if(choice)trained.push(choice.name);
       }
       if(title==="Blessed Strikes")add(title,options(["Divine Strike","Potent Spellcasting"]));
@@ -151,8 +153,15 @@ export function classPlan(row:Row,article:Article,rows:Row[],draft:ClassDraft,ru
             const valid=abilities.filter(a=>bonus.includes(a.slice(0,3).toUpperCase()));
             if(valid.length)multiple(add,"Ability bonus",1,valid);
           }
+          if(choice.name==="Linguist")multiple(add,"Feat language",3,languages,spoken);
+          if(choice.name==="Skilled"){
+            const pool=[...skills,...artisan,...instruments,"Disguise Kit","Forgery Kit","Herbalism Kit","Navigator’s Tools","Poisoner’s Kit","Thieves’ Tools","Dice Set","Dragonchess Set","Playing Card Set","Three-Dragon Ante Set"];
+            const used=[...trained];
+            multiple(add,"Skilled",3,pool,used);
+            for(const s of used)if(skills.includes(s)&&!trained.includes(s))trained.push(s);
+          }
           if(choice.name==="Skill Expert"){
-            const skill=add("Additional proficiency",options(skills.filter(s=>!trained.includes(s))));
+            const skill=add("Additional proficiency",options(skills.filter(s=>!trained.includes(s))),false,options(trained));
             if(skill)trained.push(skill.name);
             multiple(add,"Feat expertise",1,trained,expert,true);
           }
@@ -211,8 +220,7 @@ export function classPlan(row:Row,article:Article,rows:Row[],draft:ClassDraft,ru
     }
     const total=value(level,"Weapon Mastery")||(modern&&["Paladin","Ranger","Rogue"].includes(name)?2:0);
     if(total>mastery){
-      const pool="Club|Dagger|Greatclub|Handaxe|Javelin|Light Hammer|Mace|Quarterstaff|Sickle|Spear|Dart|Light Crossbow|Shortbow|Sling|Rapier|Scimitar|Shortsword|Whip|Hand Crossbow".split("|");
-      if(name!=="Rogue")pool.push(..."Battleaxe|Flail|Glaive|Greataxe|Greatsword|Halberd|Lance|Longsword|Maul|Morningstar|Pike|Trident|War Pick|Warhammer|Blowgun|Heavy Crossbow|Longbow|Musket|Pistol".split("|"));
+      const pool=name==="Rogue"?[...weaponNames("simple"),"Rapier","Scimitar","Shortsword","Whip","Hand Crossbow"]:weaponNames();
       multiple(feature(level,"Mastery choices"),"Mastery",total-mastery,pool.sort(),mastered);
       mastery=total;
     }
@@ -228,8 +236,7 @@ export function classPlan(row:Row,article:Article,rows:Row[],draft:ClassDraft,ru
 
 export function originSkills(race?:Article,bg?:Article,origin?:import("./originRules").Origin,background?:import("./originRules").Origin){
   const skillText=bg?.facts.Skills||"";
-  const fixed=/choose|choice|any|one from/i.test(skillText)?skillText.split(",")[0]:skillText;
-  const inherited=skills.filter(s=>fixed===s||(!/choose|choice|any|one from/i.test(skillText)&&fixed.includes(s)));
+  const inherited=[...fixedSkills(skillText),...grantedSkills(race?.blocks??[])];
   for(const entry of [origin,background]){
     for(const [key,value] of Object.entries(entry?.picks??{})){
       if(/^(Skill proficiency|Skilled)/.test(key)&&skills.includes(value))inherited.push(value);
@@ -237,5 +244,5 @@ export function originSkills(race?:Article,bg?:Article,origin?:import("./originR
   }
   if(race?.blocks.some(([h,b])=>h==="Keen Senses"&&b.includes("in the Perception skill")))inherited.push("Perception");
   if(race?.blocks.some(([h])=>h==="Menacing"))inherited.push("Intimidation");
-  return inherited;
+  return [...new Set(inherited)];
 }

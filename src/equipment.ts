@@ -1,3 +1,4 @@
+import {resolveWeapons} from "./weapons.ts";
 import type {Article,Row} from "./Compendium";
 import {artisan,instruments} from "./classRules.ts";
 
@@ -27,7 +28,12 @@ export function classEquipment(text:string,picks:Picks,training:Picks){
     if(picks.method===alternative)items.push(alternative);
     return {choices,items};
   }
+  let weaponNumber=0;
   for(const [i,line] of lines.entries()){
+    function addItems(parts:string[]){
+      items.push(...resolveWeapons(parts,(label,options)=>
+        choose("weapon:"+i+":"+label,label.replace(/\d+$/,String(++weaponNumber)),options)));
+    }
     const packs=line.split(/\([ABC]\)\s+/).slice(1).map(l=>l.replace(/;\s*or\s*$|;\s*$/,"").trim());
     if(packs.length){
       let selected=choose("pack","Starting equipment",packs);
@@ -36,13 +42,13 @@ export function classEquipment(text:string,picks:Picks,training:Picks){
         selected=selected.replace("Musical Instrument of your choice",instrument||"Musical instrument (choose above)");
       }
       selected=selected.replace(/Artisan's Tools or Musical Instrument chosen for the tool proficiency above/,training["1:Tool or instrument 1"]||"Tool or instrument (choose in Class Traits)");
-      items.push(...splitItems(selected));
+      addItems(splitItems(selected));
       continue;
     }
     const parts=line.split(/\([abc]\)\s+/).slice(1).map(l=>l.replace(/,?(?:\s+or)?\s*$/,"").trim());
     let selected=parts.length?choose("line"+i,"Equipment choice "+(i+1),parts):line;
     if(selected==="any other musical instrument")selected=choose("other","Musical instrument",instruments.filter(s=>s!=="Lute"));
-    items.push(...splitItems(selected.replace(/ and /gi,", ")));
+    addItems(splitItems(selected.replace(/ and /gi,", ")));
   }
   return {choices,items};
 }
@@ -54,7 +60,14 @@ const positions:Record<string,number[]>={
   Gladiator:[0,1],"Guild Merchant":[0],"Waterdhavian Noble":[1,3],"Witchlight Hand":[2],"Earthspur Miner":[0],
   Harborfolk:[1],"Gate Urchin":[2],Vizier:[0]
 };
-export function backgroundEquipment(row:Row,text:string,picks:Picks){
+export function backgroundEquipment(row:Row,text:string,picks:Picks,add?:(label:string,options:string[])=>void){
+  return resolveWeapons(backgroundItems(row,text,picks),(label,options)=>{
+    add?.(label,options);
+    const selected=picks[label+"0"];
+    return options.includes(selected)?selected:"";
+  });
+}
+function backgroundItems(row:Row,text:string,picks:Picks){
   const tool=picks["Tool proficiency0"]||picks["Gaming set0"];
   if(row.edition===2024){
     const option=picks["Starting equipment0"]?.split(" · ")[0];

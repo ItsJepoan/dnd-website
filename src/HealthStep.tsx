@@ -3,7 +3,7 @@ import {healthPlan,signed,type Health} from "./characterStats";
 import type {SpellContext} from "./spellRules";
 import "./review.css";
 
-export function HealthBreakdown({plan,roll}:{plan:ReturnType<typeof healthPlan>;roll?:(level:number)=>void}){
+export function HealthBreakdown({plan,roll,manual}:{manual?:(level:number,value:number)=>void;plan:ReturnType<typeof healthPlan>;roll?:(level:number)=>void}){
   const {levels,con,bonus,extra,once,total,state}=plan;
   return <>
     <div className="trait-grid">
@@ -18,6 +18,7 @@ export function HealthBreakdown({plan,roll}:{plan:ReturnType<typeof healthPlan>;
       <strong>Level {level} · {name} d{size}</strong>
       <span>{level===1?"Max":state.method} {value??"—"} · CON {con===undefined?"—":signed(con)}{extra?" · Bonus +"+extra:""}</span>
       <b>{gain?"+"+gain+" HP":"—"}</b>
+      {level>1&&manual&&state.method==="Manual"&&<label>Die result <input type="number" aria-label={"Level "+level+" hit die"} min={1} max={size} placeholder={"1–"+size} value={value??""} onChange={e=>manual(level,e.target.valueAsNumber)}/></label>}
       {level>1&&roll&&state.method==="Rolled"&&<button aria-label={(value?"Reroll":"Roll")+" level "+level} onClick={()=>roll(level)}><Dices size={16}/>{value?"Reroll":"Roll"}</button>}
     </div>)}</div>
   </>
@@ -36,10 +37,16 @@ export default function HealthStep({ctx,con,health,save,go}:{ctx:SpellContext;co
       <button onClick={()=>go("abilities")}>← Abilities & Skills</button></div>
     <p>Level 1 starts with the maximum on your d{die}. Add your Constitution modifier at every level, with a minimum gain of 1 HP.</p>
     {levels.length>1&&<div className="magic-switch">
-      {(["Rolled","Fixed"] as const).map(method=><button key={method} aria-pressed={method===state.method} onClick={()=>save({...state,method})}>{ctx.extra?.length?method:method==="Fixed"?"Fixed · "+plan.fixed:"Rolled · d"+die}</button>)}
-      {!!missing&&<button onClick={()=>roll()}><Dices size={18}/>Roll remaining ({missing})</button>}
+      {(["Rolled","Fixed","Manual"] as const).map(method=><button key={method} aria-pressed={method===state.method} onClick={()=>save({...state,method})}>{ctx.extra?.length||method==="Manual"?method:method==="Fixed"?"Fixed · "+plan.fixed:"Rolled · d"+die}</button>)}
+      {!!missing&&state.method==="Rolled"&&<button onClick={()=>roll()}><Dices size={18}/>Roll remaining ({missing})</button>}
     </div>}
-    <HealthBreakdown plan={plan} roll={roll}/>
+    {state.method==="Manual"&&<p>Enter each hit die result before bonuses, from 1 to the die size shown.</p>}
+    <HealthBreakdown plan={plan} roll={roll} manual={(level,n)=>{
+      const manual={...state.manual};
+      if(Number.isNaN(n))delete manual[level];
+      else if(Number.isInteger(n)&&n>=1&&n<=levels[level-1].size)manual[level]=n;
+      save({...state,manual});
+    }}/>
     <button className="action mt-5" onClick={()=>go("spells")}>Continue to Spells →</button>
   </div>
 }

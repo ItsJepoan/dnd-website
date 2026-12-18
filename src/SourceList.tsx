@@ -1,3 +1,4 @@
+import {abilityNames,boosts} from "./proficiencies";
 import {useState} from "react";
 import {Check,ChevronDown,ChevronRight,Search} from "lucide-react";
 import type {Row} from "./Compendium";
@@ -9,6 +10,7 @@ const display=(r:Row)=>r.name.replace(/^Variant; /,"");
 export function SourceList({items,selected,lineage,choose,subject}:{
   items:Row[];selected?:string;lineage?:string;subject:string;choose:(row:Row,lineage?:string)=>void
 }){
+  const [ability,setAbility]=useState("");
   const [query,search]=useState("");
   const [filter,setFilter]=useState("");
   const [closed,collapse]=useState<string[]>([]);
@@ -37,6 +39,7 @@ export function SourceList({items,selected,lineage,choose,subject}:{
       const nested=all.length>1;
       const options=all.filter(({row,variant})=>{
         if(nested&&row.name===family&&!variant&&["Dwarf","Elf","Gnome","Halfling","Genasi","Gith"].includes(family))return false;
+        if(ability&&!boosts(row,items,ability))return false;
         return matches(family,row.name,row.parent||"",variant||"",r.title,r.source,String(r.edition),core[r.source]||"");
       });
       if(!options.length)return null;
@@ -46,7 +49,7 @@ export function SourceList({items,selected,lineage,choose,subject}:{
           {variant||display(row)}{active?<Check size={18}/>:<ChevronRight size={18}/>}
         </button>
       });
-      return nested?<details className="origin-family" key={family+term} open={!!term||options.some(o=>o.row.id===selected)}>
+      return nested?<details className="origin-family" key={family+term+ability} open={!!ability||!!term||options.some(o=>o.row.id===selected)}>
         <summary>{family}</summary>{buttons}
       </details>:buttons;
     }).filter(Boolean);
@@ -68,7 +71,11 @@ export function SourceList({items,selected,lineage,choose,subject}:{
         {ordered.map(([id,[r]])=><option key={id} value={id}>{r.title}{!r.title.includes(String(r.edition))&&" · "+r.edition}</option>)}
       </select>
     </div>
-    {!sections.length?<p role="status">No results. <button onClick={()=>{search("");setFilter("")}}>Clear filters</button></p>:
+    {subject!=="Class"&&<div className="boost-filter" role="group" aria-label="Ability score increases">
+      <span>Ability score increases</span>
+      {["",...abilityNames].map(a=><button key={a} aria-pressed={a===ability} title={a||"All abilities"} onClick={()=>{setAbility(a===ability?"":a);collapse([])}}>{a.slice(0,3).toUpperCase()||"All"}</button>)}
+    </div>}
+    {!sections.length?<p role="status">No results. <button onClick={()=>{search("");setFilter("");setAbility("")}}>Clear filters</button></p>:
       <div className="flex justify-end gap-4 text-sm text-amber-200"><button onClick={()=>collapse([...groups.keys()])}>Collapse all</button><button onClick={()=>collapse([])}>Expand all</button></div>}
     {sections}
   </>

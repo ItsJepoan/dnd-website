@@ -102,7 +102,7 @@ function Ready({loaded,savedPlay,session,action,identity,health,profile,inventor
 
 const signed=(n:number)=>n>=0?"+"+n:String(n);
 const tier=(n:number)=>n?"Level "+n:"Cantrip";
-function SpellDetails({row,close}:{row:Row;close:()=>void}){
+export function SpellDetails({row,close}:{row:Row;close:()=>void}){
   const {data,failed}=useArticle(row);
   return <Overlay title={row.name} close={close}><small>{row.title} · {row.edition}</small>
     {data?<><dl>{Object.entries(data.facts).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
@@ -110,7 +110,7 @@ function SpellDetails({row,close}:{row:Row;close:()=>void}){
   </Overlay>
 }
 type Inspect=(row:Row)=>void;
-function SpellPicker({pool,inspect,change}:{pool:SpellPool;inspect:Inspect;change:(ids:string[])=>void}){
+export function SpellPicker({pool,inspect,change}:{pool:SpellPool;inspect:Inspect;change:(ids:string[])=>void}){
   const [query,filter]=useState("");
   const [level,setLevel]=useState("");
   const levels=[...new Set(pool.options.map(rank))];

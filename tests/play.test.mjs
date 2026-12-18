@@ -55,3 +55,20 @@ test("additional levels survive saves and reject overlapping, missing or excess 
  assert.equal(builderInput.safeParse({...withLevels([2,3]),training:{level:19,picks:{}}}).success,false);
  assert.equal(builderInput.safeParse({...withLevels([2,3]),classId:"wizard"}).success,false);
 });
+import {recover,spendDie} from "../src/restRules.ts";
+test("short and long rests restore only the appropriate resources",()=>{
+  const hp={total:40,con:-2,levels:[{size:10},{size:8},{size:8}]};
+  const p={...fresh,damage:12,temp:4,spent:{"die:8":2,"die:10":1,"item:potion":1,"slot:1":2,"pact:2":1,"feature:Second Wind":2}};
+  const list=[{key:"feature:Second Wind",short:true,name:"Second Wind",limit:2}];
+  const short=recover(hp,p,list,true,false);
+  assert.deepEqual(short.next,{...p,spent:{"die:8":2,"die:10":1,"item:potion":1,"slot:1":2,"feature:Second Wind":1}});
+  assert.ok(short.lines.includes("Second Wind · +1"));
+  assert.deepEqual(recover(hp,p,list,true,true).next,{...p,temp:0,damage:0,spent:{"die:8":0,"die:10":0,"item:potion":1}});
+  const legacy=recover(hp,p,list,false,true,8).next;
+  assert.deepEqual(legacy.spent,{"die:8":1,"die:10":1,"item:potion":1});
+  assert.equal(spendDie(hp,p,true,8,2),undefined);
+  const injured={...legacy,damage:2};
+  assert.equal(spendDie(hp,injured,false,8,1).next.damage,2);
+  assert.equal(spendDie(hp,injured,true,8,1).next.damage,1);
+  assert.equal(spendDie(hp,injured,true,8,8).next.damage,0);
+});

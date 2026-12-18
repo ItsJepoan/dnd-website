@@ -1,3 +1,4 @@
+import {SkillText} from "./SkillText";
 import {OriginChoices, OriginTable, RaceArt} from "./OriginDisplay";
 import {backgroundFields} from "./backgroundRules";
 import {useState} from "react";
@@ -43,7 +44,7 @@ function Traits({level,row,lineage,rows,value,save,next,other,isBackground,mix,c
     <p className="my-4 text-stone-300">{self.data.summary}</p></div>{!isBackground&&<RaceArt name={row.name}/>}</div>
     {mix&&warning&&<p className="origin-note" role="status">{warning}</p>}
     {isBackground&&<>
-      {Object.entries(self.data.facts).map(([k,v])=><p key={k} className="mb-2"><strong>{k}</strong> · {v}</p>)}
+      {Object.entries(self.data.facts).map(([k,v])=><p key={k} className="mb-2"><strong>{k}</strong> · {k==="Skills"?<SkillText text={v}/>:v}</p>)}
       {kit&&row.edition===2014&&<p className="whitespace-pre-line my-4">{kit}</p>}
 
     </>}
@@ -55,6 +56,7 @@ function Traits({level,row,lineage,rows,value,save,next,other,isBackground,mix,c
       return <details key={label} open>
         <summary><span>{label}</span><small>{chosen.filter(v=>pool.includes(v)).length} / {count}</small><ChevronDown size={18}/></summary>
         <div className="class-body">
+          {isBackground&&label.startsWith("Unusual weapon")&&<p>Choose an inexpensive weapon that fits your act. The list includes all registered weapons.</p>}
           {!isBackground&&label==="Languages"&&row.edition===2024&&<p>Common and two additional languages.</p>}
           <OriginChoices descriptions={descriptions} label={label} pool={pool} chosen={chosen} select={select} kit={kit} scores={self.data?.facts.Abilities}/>
         </div>
@@ -62,7 +64,7 @@ function Traits({level,row,lineage,rows,value,save,next,other,isBackground,mix,c
     })}
     {articles.map((a,index)=><section key={index}>
       <h2>{a===self.data?row.name:base?.name} traits</h2>
-      {!isBackground&&Object.entries(a.facts).map(([k,v])=><p key={k} className="mb-2"><strong>{k}</strong> · {v}</p>)}
+      {!isBackground&&Object.entries(a.facts).map(([k,v])=><p key={k} className="mb-2"><strong>{k}</strong> · {k==="Skills"?<SkillText text={v}/>:v}</p>)}
       {a.blocks.map(([h,b],i)=>{
         const table=a.tables?.[i];
         const selected=lineage&&table?.find(c=>c[0]===lineage);

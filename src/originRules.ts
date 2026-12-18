@@ -37,7 +37,8 @@ export function originFields(row:Row,articles:Article[],rows:Row[],picks:Record<
     if(picks["Variable trait0"]==="Skill proficiency")add("Skill proficiency",skills);
   }
   const originFeat=picks["Origin feat0"]||picks.Feat0?.split(" · ")[0];
-  if(originFeat==="Skilled")add("Skilled",[...skills,...tools].filter(v=>v!==picks["Skill proficiency0"]),3);
+  if(originFeat==="Skilled")add("Skilled",[...skills,...tools],3);
+  if(originFeat==="Linguist")add("Feat languages",["Abyssal","Celestial","Deep Speech","Draconic","Dwarvish","Elvish","Giant","Gnomish","Goblin","Halfling","Infernal","Orc","Primordial","Sylvan","Undercommon"],3);
   if(originFeat==="Musician")add("Musician",instruments,3);
   for(const [h,s] of blocks){
     if(h==="Animal Enhancements"){
@@ -86,7 +87,7 @@ export function originFields(row:Row,articles:Article[],rows:Row[],picks:Record<
   else if(row.name==="Spiritfarer Erina")add("Languages",["Common","Elvish","Sylvan"]);
   else if(n){
     if(!modern)languages.splice(0,1,"Abyssal","Celestial","Deep Speech","Infernal","Primordial","Sylvan","Undercommon");
-    add("Languages",languages.filter(l=>!languageText.toLowerCase().includes(l.toLowerCase())).sort(),n);
+    add("Languages",languages.sort(),n);
   }
   return fields;
 }

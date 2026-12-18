@@ -1,3 +1,4 @@
+import {SkillText} from "./SkillText";
 import type {Article} from "./Compendium";
 import {OriginTable} from "./OriginDisplay";
 import "./class-info.css";
@@ -21,7 +22,7 @@ export function ClassInfo({data,level}:{data:Article;level?:number}){
     {atLevel&&columns.length>0&&<div className="level-stats">{columns.map(({title,i})=>
       atLevel[i]&&!/^(—|-|0)$/.test(atLevel[i])&&<span key={i}>{title} <strong>{atLevel[i]}</strong></span>)}</div>}
     <details open><summary>Core class traits</summary>
-      <div className="trait-lines">{other.map(([k,v])=><div key={k}><strong>{k}</strong><span>{v}</span></div>)}</div>
+      <div className="trait-lines">{other.map(([k,v])=><div key={k}><strong>{k}</strong><span>{/skill|expertise|proficiency/i.test(k)?<SkillText text={v}/>:v}</span></div>)}</div>
     </details>
     {progress&&<details open={!!level}><summary>{level?"Progression through level "+level:"Class progression"}</summary>
       <div className="class-body"><OriginTable title="Class progression" grid={[progress.titles,...progress.values.slice(0,level??20)].map(r=>[r[0],r[1],r[progress.titles.indexOf("Features")]??"—"])}/></div>

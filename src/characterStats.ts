@@ -3,7 +3,7 @@ import type {SpellContext} from "./spellRules.ts";
 import type {Inventory} from "./equipment.ts";
 import {kit,backgroundEquipment,classEquipment} from "./equipment.ts";
 
-export type Health={classId:string;method:"Rolled"|"Fixed";rolls:Record<number,number>};
+export type Health={classId:string;method:"Rolled"|"Fixed"|"Manual";manual?:Record<number,number>;rolls:Record<number,number>};
 export const signed=(n:number)=>n>=0?"+"+n:String(n);
 export function featNames(ctx:SpellContext){
   const ids=new Set(classes(ctx).flatMap(c=>Object.values(c.training.picks)));
@@ -27,7 +27,8 @@ export function healthPlan(ctx:SpellContext,con:number|undefined,saved?:Health){
     const c=ctx.extra?.find(c=>c.at.includes(level))??ctx;
     const size=Number(c.base.data.facts["Hit die"].match(/d(\d+)/i)?.[1]);
     const resilience=c.sub?.data.blocks.some(([h])=>h.endsWith("Draconic Resilience"))?1:0;
-    const value=level===1?die:state.method==="Fixed"?size/2+1:state.rolls[level]<=size?state.rolls[level]:undefined;
+    const entered=state.method==="Manual"?state.manual?.[level]:state.rolls[level];
+    const value=level===1?die:state.method==="Fixed"?size/2+1:entered&&entered<=size?entered:undefined;
     const gain=value&&con!==undefined?Math.max(1,value+con)+extra+resilience:undefined;
     return {level,value,gain,size,name:c.base.row.name};
   });
@@ -106,12 +107,7 @@ import {subclassPlan} from "./subclassRules.ts";
 import type {Row,Article} from "./Compendium";
 import type {totals} from "./abilityRules.ts";
 
-const byAbility:Record<string,string[]>={
-  STR:["Athletics"],DEX:["Acrobatics","Sleight of Hand","Stealth"],CON:[],
-  INT:["Arcana","History","Investigation","Nature","Religion"],
-  WIS:["Animal Handling","Insight","Medicine","Perception","Survival"],
-  CHA:["Deception","Intimidation","Performance","Persuasion"]
-};
+import {byAbility,grantedSkills} from "./proficiencies.ts";
 export function checks(ctx:SpellContext,stats:ReturnType<typeof totals>,rows:Row[],rules:Rules){
   const {base,training,sub,race,bg,parent,background,origin}=ctx;
   const inherited=originSkills(race?.data,bg?.data,origin,background);
@@ -121,7 +117,7 @@ export function checks(ctx:SpellContext,stats:ReturnType<typeof totals>,rows:Row
   const spec=sub?subclassPlan(sub.row,sub.data,training.level,rules,core.trained,base.data.facts["Skill choices"],training.specialization?.id===sub.row.id?training.specialization.picks:{}):undefined;
   const plan=classPlan(base.row,base.data,rows,training,rules,inherited,spec?.learned,false,start);
   const pb=2+Math.floor((totalLevel(ctx)-1)/4);
-  const trained=new Set([...plan.trained,...spec?.learned??[]]);
+  const trained=new Set([...plan.trained,...grantedSkills(sub?.data.blocks??[],training.level),...spec?.learned??[]]);
   const expertise=new Set(plan.expert);
   const features=[...plan.features,...spec?.features??[]];
   const others=(ctx.extra??[]).map(c=>{
@@ -129,7 +125,7 @@ export function checks(ctx:SpellContext,stats:ReturnType<typeof totals>,rows:Row
     const core=classPlan(...args,[],true,c.at,[...expertise]);
     const spec=c.sub?subclassPlan(c.sub.row,c.sub.data,c.training.level,rules,core.trained,c.base.data.facts["Skill choices"],c.training.specialization?.id===c.sub.row.id?c.training.specialization.picks:{}):undefined;
     const plan=classPlan(...args,spec?.learned,true,c.at,[...expertise]);
-    for(const skill of [...plan.trained,...spec?.learned??[]])trained.add(skill);
+    for(const skill of [...plan.trained,...grantedSkills(c.sub?.data.blocks??[],c.training.level),...spec?.learned??[]])trained.add(skill);
     for(const skill of plan.expert)expertise.add(skill);
     features.push(...plan.features,...spec?.features??[]);
     return {c,plan,spec};

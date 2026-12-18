@@ -18,6 +18,7 @@ const subjects = {
 type Section = keyof typeof subjects;
 const sections = Object.keys(subjects) as Section[];
 export type Row = {
+  increases?:string;fixedSkills?:string;fixedLanguages?:string;grants?:string;
   actionCast?:number;spellAttack?:number;ritual?:number;featFacts?:string|null;
   lineages?:string|null;
   id:string; edition:number; section:Section; name:string; source:string; title:string;

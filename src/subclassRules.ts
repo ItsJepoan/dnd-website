@@ -38,7 +38,7 @@ export function subclassPlan(row:Row,data:Article,level:number,rules:Rules,known
           used.add(picked.id);
           if(skills.includes(picked.id)){trained.push(picked.id);learned.push(picked.id)}
         }
-        feature.fields.push({label:label+" "+i,key,options:pool});
+        feature.fields.push({label:label+" "+i,key,options:pool,blocked:options.filter(o=>!pool.includes(o))});
       }
     }
     const listed=skills.filter(s=>body.includes(s));

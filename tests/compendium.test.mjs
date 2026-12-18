@@ -70,7 +70,7 @@ test("save and reload preserve ownership, choices and spent inventory",async t=>
   assert.deepEqual(p.db.prepare("PRAGMA foreign_key_check").all(),[]);
 });
 
-import {builderInput,readSheet,sheetStatements} from "../worker/builder.ts";
+import {cardQuery,builderInput,readSheet,sheetStatements} from "../worker/builder.ts";
 
 test("Builder sheets preserve large images, isolate owners and replace all previous parts",async t=>{
   const {db}=local(t,"players");
@@ -85,8 +85,14 @@ test("Builder sheets preserve large images, isolate owners and replace all previ
   const sheet=builderInput.parse({name:"Rúna",image:"data:image/jpeg;base64,"+"a".repeat(1024000),classId:"bard",
     rules:{edition:"mixed",noUA:true},training:{level:6,picks:{}},health:{classId:"bard",method:"Rolled",rolls:{2:6}}});
   for(const image of [sheet.image,""]){
-    const value={...sheet,image};
+    const value={...sheet,image,origin:{id:"elf",lineage:"High Elf",picks:{}},extra:[{id:"fighter",training:{level:2,picks:{}},at:[7,8]}]};
     for(const stmt of sheetStatements(store,"owner","id",value))stmt.run();
+    const [card]=db.prepare(cardQuery).all({"?1":"owner"});
+    assert.equal(card.image,image);
+    assert.equal(card.level,8);
+    assert.equal(card.lineage,"High Elf");
+    assert.deepEqual(JSON.parse(card.classes),[{id:"bard",level:6},{id:"fighter",level:2}]);
+    assert.deepEqual(db.prepare(cardQuery).all({"?1":"other"}),[]);
     assert.deepEqual(await readSheet(store,"owner","id"),value);
     assert.equal(await readSheet(store,"other","id"),null);
   }

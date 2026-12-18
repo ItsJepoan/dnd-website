@@ -1,3 +1,4 @@
+import {skillCode} from "./proficiencies";
 import {signed,type checks} from "./characterStats";
 import "./review.css";
 
@@ -9,7 +10,7 @@ function Line({name,value,trained,expert,extras={}}:{
   return <div className={"skill-line "+(expert?"expert":trained?"trained":"Jack of All Trades" in extras?"jack":"")} title={details.join(" · ")||rank}>
     <span className="skill-dot" role={rank||details.length?"img":undefined} aria-label={rank||details.join(", ")||undefined}/>
     <b>{value===undefined?"—":signed(value)}</b>
-    <span>{name}</span>
+    <span>{name}{skillCode(name)&&<small className="skill-code">{skillCode(name)}</small>}</span>
     {Object.entries(extras).filter(([label])=>label!==rank&&label!=="Jack of All Trades").map(([label,n])=>
       <small key={label} title={label}>{label} {signed(n)}</small>)}
   </div>

@@ -47,3 +47,19 @@
 .playing .folio-title h1{font-size:1.2rem}
 .play-row{padding:.7rem}
 }
+.camp-header{min-width:0;flex-shrink:0}
+.camp-bar,.camp-values,.camp-bar button,.camp .play-buttons button{display:flex;align-items:center;gap:.45rem}
+.camp-bar{margin:.75rem auto 0;justify-content:space-between;max-width:20rem;color:#dfb879;font-size:.81rem}
+.camp-bar b{color:#fff1d2;margin-left:.25rem}
+.camp-bar button,.camp .camp-finish{background:linear-gradient(#55331e,#392317);border:1px solid #b67a46;border-radius:.55rem;color:#ffdda0;padding:.48rem .85rem;font-weight:600}
+.camp-bar button:hover,.camp .camp-finish:hover{background:#693d20}
+.camp{display:grid;gap:.85rem;color:#e8daca}
+.camp h3{margin:0;color:#ffdfa3;font:600 1.15rem Georgia,serif}
+.camp-values{flex-wrap:wrap}
+.camp-values span{background:#211b18;border:1px solid #62503e;border-radius:.45rem;padding:.65rem;flex:1;white-space:nowrap;color:#dab989}
+.camp-values b{color:#fff1d2;margin-left:.25rem}
+.camp li{border-bottom:1px solid #544330;padding:.45rem 0}
+.camp .magic,.camp section,.camp .spell-search>*{min-width:0}
+.camp .spell-results{max-height:34vh}
+.camp .spell-search{flex-wrap:wrap}
+.camp .play-buttons{margin:.5rem 0}
