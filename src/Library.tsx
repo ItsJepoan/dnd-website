@@ -1,10 +1,10 @@
 import {ShareCharacter} from "./ShareCharacter";
 import {useResource} from "./useResource";
 import Creator,{type Draft} from "./Creator";
-import Compendium from "./Compendium";
+import {Navigate} from "react-router";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { BookOpen, Plus, Axe, Music, Sun, Leaf, Swords, Hand, ShieldCheck, BowArrow, VenetianMask, Flame, Eye, BookOpenText, Hammer, Droplet, Compass, type LucideIcon } from "lucide-react";
+import { Star, Plus, Axe, Music, Sun, Leaf, Swords, Hand, ShieldCheck, BowArrow, VenetianMask, Flame, Eye, BookOpenText, Hammer, Droplet, Compass, type LucideIcon } from "lucide-react";
 import {
   abilities,
   options,
@@ -30,7 +30,7 @@ const emblems:Record<string,LucideIcon>={
   Paladin:ShieldCheck,Ranger:BowArrow,Rogue:VenetianMask,Sorcerer:Flame,
   Warlock:Eye,Wizard:BookOpenText,Artificer:Hammer,"Blood Hunter":Droplet,
 };
-type Summary = {
+export type Summary = {favorite?:number;opened?:number;
   classes:{id:string;name?:string;level:number}[];
   image?:string;species?:string;lineage?:string;
   unfinished?:number; builder?:number; id: string; name: string; level: number };
@@ -60,7 +60,7 @@ function BuilderRules({ c }: { c: Catalog }) {
   );
   return (
     <>
-      <Link to="?view=compendium">← Compendium</Link><h1>Champion builder rules</h1>
+      <Link to="/compendium">← Compendium</Link><h1>Champion builder rules</h1>
       <details className="folio">
         <summary>Fighter & Champion · Levels 1–20</summary>
         <div className="overflow-auto">
@@ -542,8 +542,13 @@ function Create({ c, done }: { c: Catalog; done: (id: string) => void }) {
 export default function Library({user}: {user: {id:string; name:string}}) {
   const [params] = useSearchParams();
   const sheet=params.get("sheet");
+  const legacy=params.get("character");
+  useEffect(()=>{
+    if(sheet||legacy)void request("/api/social/action",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({type:"activity",mode:"open",sheet:sheet||legacy,builder:!!sheet}),keepalive:true}).catch(()=>{});
+  },[sheet,legacy]);
   if(sheet)return <SavedBuilder key={sheet+":"+params.get("view")} sheet={sheet} user={user}/>;
-  if (params.get("view") === "compendium") return <Compendium />;
+  if (params.get("view") === "compendium") return <Navigate replace to={"/compendium?"+params.toString()}/>;
   if (params.get("view") === "new") return <Creator user={user} joining={params.get("campaign")||undefined} />;
   return <CharacterLibrary />;
 }
@@ -600,6 +605,17 @@ function CharacterLibrary() {
     id = params.get("character");
   const [c, set] = useState<Catalog>();
   const [list, update] = useState<Summary[]>([]);
+  const [saving,setSaving]=useState(false);
+  const [notice,setNotice]=useState("");
+  async function favorite(ch:Summary){
+    setSaving(true);setNotice("");
+    try{
+      await request("/api/social/action",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({type:"activity",mode:ch.favorite?"clear":"favorite",sheet:ch.id,builder:!!ch.builder})});
+      update(rows=>rows.map(r=>({...r,favorite:Number(!ch.favorite&&ch.id===r.id&&ch.builder===r.builder)})));
+    }catch{setNotice("Couldn’t update your favorite. Try again.")}
+    finally{setSaving(false)}
+  }
   const [revision,refresh] = useState(0);
   useEffect(()=>{
     const received=()=>refresh(n=>n+1);
@@ -633,17 +649,7 @@ function CharacterLibrary() {
   }, [id, view, revision]);
   return (
     <main className="library mx-auto max-w-6xl px-4 py-9">
-      <div className="mb-8 flex flex-wrap items-center gap-5">
-        <Link to="/dashboard">Characters</Link>
-        <Link className="flex items-center gap-2" to="?view=compendium">
-          <BookOpen size={17} />
-          Compendium
-        </Link>
-        <Link className="action ml-auto" to="?view=new">
-          <Plus size={17} />
-          Create Character
-        </Link>
-      </div>
+      {(id||view)&&<Link to="/dashboard">← My Characters</Link>}
       {error ? (
         <p role="alert">{error}</p>
       ) : !c ? (
@@ -660,9 +666,12 @@ function CharacterLibrary() {
         <Create c={c} done={(character) => go({ character })} />
       ) : (
         <>
-          <small>Character collection</small>
-          <h1>My characters</h1>
-          <Link to="?view=champion">Level 4 Champion builder →</Link>
+          <div className="page-heading">
+            <div><small className="eyebrow">Character collection</small><h1>My Characters</h1></div>
+            <Link className="action" to="?view=new"><Plus size={17}/>Create Character</Link>
+          </div>
+          {notice&&<p role="alert">{notice}</p>}
+          <p className="mb-5 text-zinc-400">{list.length?"Star a character to pin it to Home.":"Create your first character to start your collection."} <Link to="?view=champion">Level 4 Champion builder →</Link></p>
           <div className="grid gap-4 sm:grid-cols-2">
             {list.map((ch) => (
               <article className="folio hero-card" key={(ch.builder?"build:":"legacy:")+ch.id}>
@@ -679,6 +688,9 @@ function CharacterLibrary() {
                   {ch.species&&<p>{ch.builder?ch.species:c.entries[ch.species]?.name}{ch.lineage?" · "+ch.lineage:""}</p>}
                   <div className="hero-actions">
                     <Link className="hero-link" aria-label={(ch.unfinished?"Continue building ":"View ")+ch.name} to={(ch.builder?"?sheet=":"?character=")+encodeURIComponent(ch.id)}>{ch.unfinished?"Continue building":"View character"} →</Link>
+                    <button className="favorite-hero" disabled={saving} aria-pressed={!!ch.favorite} aria-label={"Favorite "+ch.name} onClick={()=>favorite(ch)}>
+                      <Star size={17} fill={ch.favorite?"currentColor":"none"}/>{ch.favorite?"Favorited":"Favorite"}
+                    </button>
                     <ShareCharacter saved={ch}/>
                     <DeleteCharacter character={ch} onDeleted={()=>update(rows=>rows.filter(r=>r!==ch))}/>
                   </div>

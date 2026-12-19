@@ -31,7 +31,7 @@
   position:fixed;
   inset:var(--menu-top,4rem) max(.75rem,(100vw - 70rem)/2) auto auto;
   margin:0;
-  width:min(24rem,100vw - 1.5rem);
+  width:min(16.5rem,100vw - 1.5rem);
   max-height:calc(100dvh - var(--menu-top,4rem) - 1rem);
   overflow:auto;
   overscroll-behavior:contain;
@@ -50,3 +50,33 @@
 .social-menu h2 {font-size:1.25rem}
 .social-menu h2 svg,.social-menu .party-row svg {width:1.15rem}
 .social-menu .parties p {font-size:.875rem}
+.player-avatar {
+  display:inline-grid;place-items:center;flex:none;overflow:hidden;border-radius:50%;
+  color:#ffe1a4;background:linear-gradient(145deg,#57402e,#241f29);
+  box-shadow:inset 0 0 0 2px #201a1b;border:1px solid #bc9456;font-family:Georgia,serif;
+}
+.player-avatar img {height:100%;width:100%;object-fit:cover}
+.profile-controls {display:flex;align-items:center;flex-wrap:wrap;gap:1rem;margin:1.3rem 0 .45rem;min-width:0}
+.profile-controls .photo-upload {position:relative;display:inline-flex;align-items:center;gap:.45rem;color:#efc384;cursor:pointer;min-height:40px}
+.photo-upload:focus-within {outline:2px solid #efc384}
+.profile-controls .photo-upload input {position:absolute;inset:0;opacity:0;height:100%;margin:0;cursor:pointer}
+.parties .action svg {color:currentColor}
+.social-menu .parties {padding:.9rem}
+.social-menu .party-panel h2 small {margin-left:auto;font:500 .8rem system-ui;background:#3e342a;border-radius:1rem;padding:.12rem .52rem}
+.social-menu .add-friend {display:flex;width:100%;justify-content:center;margin:.5rem 0 .8rem}
+.social-menu .friend-entry {
+  display:flex;align-items:center;gap:.7rem;width:100%;padding:.55rem .4rem;
+  border-top:1px solid #393338;text-align:left;font-weight:500;
+}
+.friend-entry span:nth-child(2){flex:1;min-width:0;color:#faecdc}
+.friend-entry:is(:hover,:focus-visible){background:#342c28;border-radius:.5rem}
+.friend-actions,.friend-actions button,.friend-profile button {display:flex;align-items:center;justify-content:center;gap:.3rem}
+.friend-actions {justify-content:space-between;font-size:.82rem}
+.friend-actions .action {padding-inline:.6rem;gap:.35rem}
+.friend-profile {text-align:center}
+.friend-profile h2 {justify-content:center;margin:.55rem auto 1rem}
+.friend-profile .player-avatar {margin-top:.75rem}
+.friend-profile .danger,.friend-profile .danger svg {color:#f3a292!important}
+.friend-profile>.danger,.remove-friend {margin:1rem auto 0;border-top:1px solid #484448;width:100%;padding-top:.5rem}
+.social-menu .party-row>span {flex-basis:70%}
+.social-menu .party-row {justify-content:space-between}

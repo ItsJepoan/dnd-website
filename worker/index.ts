@@ -238,7 +238,7 @@ app.post("/api/characters", requireSession, async (c) => {
 });
 
 // Infrastructure health check
-app.get("/api/health", async (c) => {
+app.get("/api/health", requireSession, requireAdmin, async (c) => {
   const results = await Promise.allSettled([
     c.env.dnd_content.prepare("SELECT 1").first(),
     c.env.dnd_players.prepare("SELECT 1").first(),

@@ -1,0 +1,58 @@
+.site-tabs,.catalog-tabs,.page-heading,.quick-links a,.favorite-hero,.eyebrow {
+ display:flex;align-items:center;gap:.55rem;flex-wrap:wrap
+}
+.site-tabs {width:100%;order:3;gap:.25rem 1.65rem;font-size:.94rem;border-top:1px solid #322e2b;padding-top:.45rem}
+.site-tabs .admin-tab {display:flex;align-items:center;gap:.4rem;color:#c7bcff;border:1px solid #564b72;background:#272237;padding:.35rem .7rem;border-radius:.5rem;margin-left:auto}
+.site-tabs .admin-tab.active,.site-tabs .admin-tab:hover {background:#43375d;color:white}
+.min-h-dvh > main:is(.landing,.library,.accounts,.parties,.book,.preferences){
+ width:100%;max-width:72rem;margin:auto;padding:clamp(1.6rem,4vw,2.6rem) 1rem 4rem;overflow-wrap:anywhere
+}
+.min-h-dvh > main:is(.landing,.library,.accounts,.parties,.book,.preferences) h1 {
+ font:normal clamp(2.1rem,4.2vw,3.2rem)/1.14 Georgia,serif;color:#fff0d6;letter-spacing:-.025em;margin:.42rem 0 1.25rem
+}
+main .eyebrow,main.parties>small,main.accounts h1+small {color:#ebbc75;letter-spacing:.14em;text-transform:uppercase;font-size:.72rem}
+.page-heading {justify-content:space-between;margin-bottom:1rem}
+.landing h2 {font:normal 1.65rem/1.2 Georgia,serif;color:#fff0d6;margin-bottom:.75rem}
+.landing p,.gear-grid p {color:#c6c1bd;line-height:1.6;white-space:pre-wrap}
+.welcome {padding:clamp(1.25rem,4vw,3rem);background:linear-gradient(90deg,#181519 5%,#181519ee 37%,#18151922),url('/pass.svg') right center / 68% auto no-repeat,#181519;border:1px solid #483930;border-radius:1rem}
+.welcome p {max-width:34rem;color:#e3ded9}
+.home-pair,.gear-grid,.quick-links {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1.25rem 0 2.2rem}
+.home-hero,.quick-links a,.gear-grid article {background:linear-gradient(130deg,#231f22,#141318);border:1px solid #493e38;border-radius:.85rem;padding:1.25rem}
+.home-hero {display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.home-hero:only-child {grid-column:1/-1}
+.home-hero h2 {margin:.75rem 0 .25rem}
+.home-hero div>span {display:block;margin-top:.7rem;color:#edbc77;font-size:.9rem}
+.home-portrait {width:min(33%,8rem);flex:none;aspect-ratio:1;border:1px solid #795c38;border-radius:50%;overflow:hidden;background:#594532}
+.home-portrait img,.home-portrait svg {width:100%;height:100%;object-fit:cover}
+.quick-links {grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))}
+.quick-links a {padding:1rem;gap:.5rem;font-size:.9rem}
+.quick-links svg,.favorite-hero {color:#efc384}
+.quick-links svg:last-child {margin-left:auto}
+.home-hero:hover,.quick-links a:hover {border-color:#e4b46c;background:#292125}
+.favorite-hero {position:relative;min-height:44px;gap:.35rem}
+.favorite-hero:hover {text-decoration:underline}
+.catalog-tabs {gap:.4rem 1.5rem;margin-bottom:1.5rem;border-bottom:1px solid #433934}
+.catalog-tabs a[aria-current] {color:#f6ba59;border-color:currentColor}
+.gear-tools {display:flex;gap:.75rem;flex-wrap:wrap}
+.gear-tools input {flex:1;min-width:10rem}
+.gear-tools select,.settings-card textarea {padding:.7rem;border:1px solid #534744;border-radius:.5rem;color:white;background:#141316}
+.settings-card textarea {display:block;margin-top:.4rem;width:100%}
+@media(max-width:720px){
+ .site-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.15rem;text-align:center;font-size:clamp(.71rem,3vw,.87rem)}
+ .site-tabs .admin-tab {margin:auto;padding:.4rem .1rem;justify-content:center;width:100%;gap:.12rem}
+ .site-tabs .admin-tab svg {width:12px}
+ .welcome {background-size:cover;background-image:linear-gradient(#18151999,#181519fa),url('/pass.svg')}
+ .home-pair,.gear-grid {grid-template-columns:minmax(0,1fr)}
+ .quick-links {grid-template-columns:repeat(2,minmax(0,1fr))}
+ .quick-links a {padding:.65rem;flex-direction:column;justify-content:center;text-align:center}
+ .quick-links svg:last-child {display:none}
+}
+@media(max-width:440px){
+ .min-h-dvh > header>div {gap:.4rem;padding-block:.65rem}
+ .min-h-dvh > header>div>a[href="/"] {max-width:calc(100% - 9.5rem);font-size:.875rem;line-height:1.1}
+ .min-h-dvh > header>div>a[href="/"] img {width:1.55rem}
+ .min-h-dvh > header>div>div {gap:.2rem}
+ .welcome .eyebrow {font-size:.64rem;letter-spacing:.07em}
+ .welcome p {font-size:.91rem}
+ .site-tabs .admin-tab svg {display:none}
+}

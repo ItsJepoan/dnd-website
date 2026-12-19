@@ -12,7 +12,7 @@ export function authOptions() {
       },
     },
     // Accounts are retained. Administrators may disable access and revoke sessions.
-    disabledPaths: ["/admin/remove-user", "/admin/impersonate-user", "/delete-user"],
+    disabledPaths: ["/admin/remove-user", "/admin/impersonate-user", "/delete-user", "/update-user"],
 
     emailAndPassword: {
       enabled: true,

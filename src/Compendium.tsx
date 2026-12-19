@@ -1,3 +1,4 @@
+import {GearDirectory} from "./GearDirectory";
 import {inCatalogue} from "./raceRules";
 import {useRaceArticle} from "./useRaceArticle";
 import {OriginTable} from "./OriginDisplay";
@@ -19,6 +20,7 @@ const subjects = {
 } as const;
 type Section = keyof typeof subjects;
 const sections = Object.keys(subjects) as Section[];
+const characterSections=sections.filter(s=>s!=="Spells");
 export type Row = {
   increases?:string;fixedSkills?:string;fixedLanguages?:string;grants?:string;
   duration?:string;concentration?:number;actionCast?:number;spellAttack?:number;ritual?:number;featFacts?:string|null;
@@ -60,7 +62,7 @@ function family(r:Row){
 }
 
 function Directory({rows,year}:{rows:Row[];year:number}){
- return <div className="book-directory">{sections.map(section=>{
+ return <div className="book-directory">{characterSections.map(section=>{
   const [Icon,copy]=subjects[section];
   const items=rows.filter(r=>r.section===section);
   const links=section==="Classes"?items:section==="Species"?items.filter(r=>core(r)&&family(r)===r.name):[];
@@ -123,7 +125,8 @@ function Listing({section,rows,year,q}:{section?:Section;rows:Row[];year:number;
    {filters.filter(f=>f.values.length>1).map(f=><label key={f.key}>{f.name}
      <select value={params.get(f.key)||""} onChange={e=>{
        const next=new URLSearchParams(params);
-       if(e.target.value)next.set(f.key,e.target.value);else next.delete(f.key);
+       if(section==="Spells")next.set("section","Spells");
+     if(e.target.value)next.set(f.key,e.target.value);else next.delete(f.key);
        change(next);
      }}><option value="">All</option>{f.values.map(v=><option key={v}>{v}</option>)}</select>
    </label>)}
@@ -217,6 +220,23 @@ function Page({row,rows}:{row:Row;rows:Row[]}){
 }
 
 export default function Compendium(){
+ const [params]=useSearchParams();
+ const year=params.get("edition")==="2014"?2014:2024;
+ const gear=params.get("section")==="Equipment";
+ const spells=params.get("section")==="Spells";
+ return <main className="book">
+   <small className="eyebrow">Fifth edition</small>
+   <h1>Compendium</h1>
+   <nav className="catalog-tabs" aria-label="Collections">
+     <Link aria-current={!gear&&!spells?"page":undefined} to={href(year)}>Character options</Link>
+     <Link aria-current={spells?"page":undefined} to={href(year,"Spells")}>Spells</Link>
+     <Link aria-current={gear?"page":undefined} to={"?section=Equipment&edition="+year}>Equipment &amp; items</Link>
+   </nav>
+   {gear?<GearDirectory/>:<RulesDirectory/>}
+ </main>;
+}
+
+function RulesDirectory(){
  const [params,change]=useSearchParams();
  const {data,failed}=useResource<Row[]>("/api/reference");
  const all=data?.filter(inCatalogue);
@@ -233,34 +253,30 @@ export default function Compendium(){
   return y===year?"?"+params.toString():href(y,section,pair?.id);
  }
  const index=!section&&!q;
- return <main className="book">
+ return <>
    <div className="book-tools">
-    <Link to="/dashboard">← Characters</Link>
+    <h2>{current?.name||(section?title(section,year):q?"Search results":"Character options")}</h2>
     <nav aria-label="Rules edition">{[2014,2024].map(y=><Link key={y} aria-current={year===y?"page":undefined} to={editionLink(y)}>{y}</Link>)}</nav>
    </div>
-   <div className={index?"book-banner":"book-title"}>
-    <small>Fifth edition &nbsp; / &nbsp; {year} rules</small>
-    <h1>{current?.name||(section?title(section,year):q?"Search results":"Compendium")}</h1>
-   </div>
-   <div className="book-body">
-    <aside><label className="book-search"><Search size={16}/><input aria-label="Search reference" value={q} type="search" placeholder="Search this edition" onChange={e=>{
+   <div className="book-body mt-6">
+    <aside><label className="book-search"><Search size={16}/><input aria-label="Search reference" value={q} type="search" placeholder={section==="Spells"?"Search spells":"Search character options"} onChange={e=>{
      const next=new URLSearchParams({view:"compendium",edition:String(year)});
      if(e.target.value)next.set("q",e.target.value);
      change(next,{replace:true});
     }}/></label>
-    <nav aria-label="Compendium sections">
+    {section!=="Spells"&&<><nav aria-label="Compendium sections">
       <Link aria-current={index?"page":undefined} to={href(year)}><LibraryBig size={16}/>Index</Link>
-      {sections.map(k=>{const Icon=subjects[k][0];return <Link key={k} aria-current={k===section?"page":undefined} to={href(year,k)}><Icon size={16}/>{title(k,year)}</Link>})}
+      {characterSections.map(k=>{const Icon=subjects[k][0];return <Link key={k} aria-current={k===section?"page":undefined} to={href(year,k)}><Icon size={16}/>{title(k,year)}</Link>})}
     </nav>
-    {year===2024&&<Link className="book-cross" to="?view=builder-rules">Champion builder rules →</Link>}
+    {year===2024&&<Link className="book-cross" to="/dashboard?view=builder-rules">Champion builder rules →</Link>}</>}
     </aside>
     <div className="book-content">
       {!all?<Pending failed={failed}/>:<>
        {!index&&<div className="book-crumb"><Link to={href(year)}>Index</Link> / {section&&<Link to={href(year,section)}>{title(section,year)}</Link>} {current&&" / "+current.topic}</div>}
-       {params.has("entry")&&!current?<p>Entry unavailable in this edition.</p>:current?<Page key={current.id} row={current} rows={rows}/>:index?<Directory rows={rows} year={year}/>:<Listing section={section} rows={rows} year={year} q={q}/>}
+       {params.has("entry")&&!current?<p>Entry unavailable in this edition.</p>:current?<Page key={current.id} row={current} rows={rows}/>:index?<Directory rows={rows} year={year}/>:<Listing section={section} rows={section?rows:rows.filter(r=>r.section!=="Spells")} year={year} q={q}/>}
       </>}
     </div>
    </div>
    <footer>Adapted from the <a href="https://www.dndbeyond.com/srd">System Reference Documents 5.1 and 5.2.1</a> by Wizards of the Coast LLC, licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Open rules are reformatted. Other entries provide summaries and source references.</footer>
- </main>
+ </>
 }

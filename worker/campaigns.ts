@@ -15,6 +15,11 @@ const action=z.discriminatedUnion("type",[
     z.object({kind:z.literal("saved"),sheet:id,legacy:z.boolean(),unfinished:z.boolean()})
   ])}),
   z.object({type:z.literal("receive"),share:id,accept:z.boolean()}),
+  z.object({type:z.literal("activity"),sheet:id,builder:z.boolean(),mode:z.enum(["open","favorite","clear"])}),
+  z.object({type:z.literal("info"),about:z.string().trim().max(4000),contact:z.string().trim().max(500)}),
+  z.object({type:z.literal("profile"),pronouns:z.string().trim().max(50).optional(),bio:z.string().trim().max(400).optional(),name:z.string().trim().min(1).max(100).refine(name=>![...name].some(ch=>ch.charCodeAt(0)<32)),
+    image:z.string().max(80000).regex(/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+={0,2}$/).nullable()}),
+  z.object({type:z.literal("unfriend"),friend:id}),
   z.object({type:z.literal("perk"),user:id,enabled:z.boolean()}),
   z.object({type:z.literal("request"),name:z.string().trim().min(1).max(150)}),
   z.object({type:z.literal("respond"),sender:id,accept:z.boolean()}),
@@ -24,13 +29,22 @@ const action=z.discriminatedUnion("type",[
   z.object({type:z.literal("join"),campaign:id,sheet:id,builder:z.boolean()}),
 ]);
 
+social.get("/info",async c=>c.json(await c.env.dnd_players.prepare("SELECT about,contact FROM site_info WHERE id=1").first()??{about:"",contact:""}));
+
 social.get("/state",async c=>{
   const db=c.env.dnd_players,me=c.get("user").id;
-  const [shares,perk,people,campaigns]=await db.batch([
+  const [profile,shares,perk,people,campaigns]=await db.batch([
+    db.prepare("SELECT bio,pronouns FROM user WHERE id=?").bind(me),
     db.prepare(`SELECT s.id,s.name,s.unfinished,u.name AS sender FROM character_share s
       JOIN user u ON u.id=s.sender WHERE recipient=? ORDER BY created DESC`).bind(me),
     db.prepare("SELECT 1 FROM dm_perk WHERE user_id=?").bind(me),
-    db.prepare(`SELECT u.id,u.name,f.accepted,f.sender=?1 AS outgoing FROM friendship f
+    db.prepare(`SELECT u.id,u.name,f.accepted,f.sender=?1 AS outgoing,
+      CASE WHEN f.accepted THEN u.bio END AS bio, CASE WHEN f.accepted THEN u.pronouns END AS pronouns,
+      CASE WHEN f.accepted THEN u.image END AS image,
+      CASE WHEN f.accepted THEN (SELECT json_group_array(c.name) FROM campaign c
+        WHERE (c.dm=?1 OR EXISTS(SELECT 1 FROM party_member WHERE campaign_id=c.id AND player=?1 AND joined=1))
+          AND (c.dm=u.id OR EXISTS(SELECT 1 FROM party_member WHERE campaign_id=c.id AND player=u.id AND joined=1))) END AS shared
+      FROM friendship f
       JOIN user u ON u.id=CASE WHEN f.sender=?1 THEN f.recipient ELSE f.sender END
       WHERE (f.sender=?1 OR f.recipient=?1) AND NOT coalesce(u.banned,0) ORDER BY u.name COLLATE NOCASE`).bind(me),
     db.prepare(`SELECT c.id,c.name,c.description,c.dm=?1 AS owner,u.name AS dm,m.joined,
@@ -39,7 +53,7 @@ social.get("/state",async c=>{
       FROM campaign c JOIN user u ON u.id=c.dm LEFT JOIN party_member m ON m.campaign_id=c.id AND m.player=?1
       WHERE c.dm=?1 OR m.player=?1 ORDER BY c.created DESC`).bind(me)
   ]);
-  return c.json({shares:shares.results,dm:!!perk.results.length,people:people.results,campaigns:campaigns.results});
+  return c.json({profile:profile.results[0],shares:shares.results,dm:!!perk.results.length,people:people.results,campaigns:campaigns.results});
 });
 
 social.post("/action",async c=>{
@@ -50,6 +64,33 @@ social.post("/action",async c=>{
   const a=input.data,db=c.env.dnd_players,user=c.get("user"),me=user.id;
   let statement:D1PreparedStatement;
   switch(a.type){
+    case "info":
+      if(user.role!=="admin")return c.json({error:"Administrator access required."},403);
+      statement=db.prepare("INSERT OR REPLACE INTO site_info VALUES(1,?,?)").bind(a.about,a.contact);
+      break;
+    case "activity":{
+      const owned=a.builder?"builder_sheet":"character";
+      const save=db.prepare(`INSERT INTO character_activity(owner,hero,kind,opened,favorite)
+        SELECT user_id,id,?3,?4,?5 FROM ${owned} WHERE user_id=?1 AND id=?2
+        ON CONFLICT(owner,hero,kind) DO UPDATE SET ${a.mode==="open"?"opened=excluded.opened":"favorite=excluded.favorite"}`)
+        .bind(me,a.sheet,Number(a.builder),a.mode==="open"?Date.now():0,Number(a.mode==="favorite"));
+      if(a.mode!=="favorite"){statement=save;break}
+      const [result]=await db.batch([save,db.prepare(`UPDATE character_activity SET favorite=0
+        WHERE owner=?1 AND (hero<>?2 OR kind<>?3) AND EXISTS
+        (SELECT 1 FROM character_activity WHERE owner=?1 AND hero=?2 AND kind=?3 AND favorite=1)`)
+        .bind(me,a.sheet,Number(a.builder))]);
+      return result.meta.changes?c.json({ok:true}):c.json({error:"Character unavailable."},404);
+    }
+    case "profile":{
+      const result=await db.prepare(`UPDATE user SET name=?1,image=?2,updated_at=?3,pronouns=coalesce(?5,pronouns),bio=coalesce(?6,bio) WHERE id=?4 AND
+        (name=?1 OR NOT EXISTS(SELECT 1 FROM user WHERE id<>?4 AND name=?1 COLLATE NOCASE))`)
+        .bind(a.name,a.image,Date.now(),me,a.pronouns??null,a.bio??null).run();
+      return result.meta.changes?c.json({ok:true}):c.json({error:"That player name is already in use."},409);
+    }
+    case "unfriend":
+      statement=db.prepare(`DELETE FROM friendship WHERE accepted=1 AND
+        ((sender=?1 AND recipient=?2) OR (sender=?2 AND recipient=?1))`).bind(me,a.friend);
+      break;
     case "share":{
       const friend=await db.prepare(`SELECT 1 FROM friendship JOIN user ON user.id=?2
         WHERE accepted=1 AND NOT coalesce(user.banned,0) AND

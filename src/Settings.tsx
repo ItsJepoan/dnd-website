@@ -1,8 +1,73 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { KeyRound, Monitor, Smartphone } from "lucide-react";
+import { Avatar } from "./Avatar";
+import { refreshParty } from "./social";
+import { Camera, UserRound, KeyRound, Monitor, Smartphone } from "lucide-react";
 import { authClient } from "./auth-client";
 
 type Session = typeof authClient.$Infer.Session;
+
+function ProfileForm({user,profile}:{user:Session["user"];profile?:{bio:string;pronouns:string}}){
+  const {refetch}=authClient.useSession();
+  const [bio,setBio]=useState<string>();
+  const [pronouns,setPronouns]=useState<string>();
+  const [name,rename]=useState(user.name);
+  const [image,setImage]=useState(user.image??null);
+  const [busy,wait]=useState(false);
+  const [error,fail]=useState("");
+  const [saved,mark]=useState(false);
+
+  async function upload(file:File){
+    fail("");mark(false);
+    if(file.size>10000000)return fail("Choose an image smaller than 10 MB.");
+    wait(true);
+    try{
+      const bitmap=await createImageBitmap(file);
+      const canvas=document.createElement("canvas");
+      canvas.width=canvas.height=192;
+      const side=Math.min(bitmap.width,bitmap.height);
+      canvas.getContext("2d")!.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,192,192);
+      bitmap.close();
+      setImage(canvas.toDataURL("image/jpeg",.85));
+    }catch{fail("Choose a valid JPEG, PNG or WebP picture.")}
+    finally{wait(false)}
+  }
+
+  async function save(e:FormEvent){
+    e.preventDefault();
+    if(busy)return;
+    wait(true);fail("");mark(false);
+    try{
+      const response=await fetch("/api/social/action",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({type:"profile",name,image,bio,pronouns})});
+      if(!response.ok)return fail((await response.json()).error||"Couldn’t update your profile.");
+      rename(name.trim());mark(true);refreshParty();await refetch();
+    }catch{fail("Couldn’t refresh your profile. Check your connection.")}
+    finally{wait(false)}
+  }
+
+  return <form className="settings-card mt-7" onSubmit={save}>
+    <h2><UserRound size={20}/>Player profile</h2>
+    <p className="text-sm text-zinc-400">Friends see your name and picture. Use your player name for friend requests.</p>
+    <fieldset disabled={busy} className="profile-controls">
+      <Avatar person={{name,image}} size={76}/>
+      <div>
+        <label className="photo-upload"><Camera size={17}/> Choose picture
+          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{
+            const file=e.target.files?.[0];e.target.value="";if(file)void upload(file);
+          }}/>
+        </label>
+        {image&&<button type="button" className="block text-sm" onClick={()=>{setImage(null);mark(false);fail("")}}>Remove picture</button>}
+      </div>
+      <label className="min-w-0 grow">Player name<input value={name} onChange={e=>{rename(e.target.value);mark(false);fail("")}} required maxLength={100}/></label>
+      <label className="grow">Pronouns (optional)<input value={pronouns??profile?.pronouns??""} maxLength={50} onChange={e=>{setPronouns(e.target.value);mark(false)}}/></label>
+      <label className="w-full">About me (optional) <span className="text-sm text-zinc-400">Visible to friends, along with your pronouns</span>
+        <textarea rows={3} maxLength={400} value={bio??profile?.bio??""} onChange={e=>{setBio(e.target.value);mark(false)}}/></label>
+      <button disabled={!name.trim()} className="action">Save profile</button>
+    </fieldset>
+    {error&&<p role="alert" className="text-red-300">{error}</p>}
+    {saved&&<p role="status" className="text-emerald-300">Profile saved.</p>}
+  </form>;
+}
 
 function PasswordForm({ required }: { required: boolean }) {
   const [busy, setBusy] = useState(false);
@@ -132,17 +197,18 @@ function Devices({ current }: { current: string }) {
   );
 }
 
-export default function Settings({ session }: { session: Session }) {
+export default function Settings({ session,profile }: { session: Session;profile?:{bio:string;pronouns:string} }) {
   const required = !!session.user.mustChangePassword;
   const [changed] = useState(() => sessionStorage.getItem("passwordChanged") === "yes");
   useEffect(() => { sessionStorage.removeItem("passwordChanged"); }, []);
   return (
-    <main className="mx-auto max-w-5xl px-4 py-10">
-      <h1 className="font-serif text-4xl">Account settings</h1>
+    <main className="preferences mx-auto max-w-5xl px-4 py-10">
+      <small className="eyebrow">Player preferences</small><h1 className="font-serif text-4xl">Account settings</h1>
       <p className="mt-2 break-all text-zinc-400">{session.user.email}</p>
       {required ? <p className="mt-5 text-amber-200">Replace your temporary password to continue.</p>
         : changed &&
           <p role="status" className="mt-5 text-emerald-300">Password updated. Other devices have been signed out.</p>}
+      {!required&&<ProfileForm user={session.user} profile={profile}/>}
       <div className="mt-7 grid items-start gap-6 md:grid-cols-2">
         <PasswordForm required={required} />
         {!required && <Devices current={session.session.id} />}

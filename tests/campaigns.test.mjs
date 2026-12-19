@@ -17,13 +17,13 @@ test("campaign invites, character ownership, DM visibility and replacement after
   const store={
     prepare(sql){
       const statement=db.prepare(sql);
-      return {bind(...values){
+      return {first:()=>statement.get(),bind(...values){
         const args=values.map(v=>v instanceof ArrayBuffer?new Uint8Array(v):v);
         return {run:()=>({meta:statement.run(...args)}),first:()=>statement.get(...args),
           all:()=>({results:statement.all(...args)})};
       }};
     },
-    batch:items=>items.map(q=>q.all())
+    batch:items=>items.map(q=>({ ...q.all(),meta:{changes:db.prepare("SELECT changes() n").get().n} }))
   };
   const app=new Hono();
   app.use("*",async(c,next)=>{
@@ -51,6 +51,23 @@ test("campaign invites, character ownership, DM visibility and replacement after
     for(const stmt of sheetStatements(store,owner,id,{name:id,training:{level:1},play:{fails:dead?3:0}}))stmt.run();
   };
   save("a","hero");save("a","reserve");save("b","other");
+  await t.test("Home activity is owner-only and pins one favorite",async()=>{
+    const action={type:"activity",sheet:"hero",builder:true,mode:"favorite"};
+    const cards=()=>db.prepare(cardQuery).all({"?1":"a"});
+    await send("a",action);
+    await send("a",{...action,sheet:"other"},404);
+    assert.equal(cards().find(h=>h.favorite).id,"hero");
+    await send("a",{...action,mode:"open"});
+    await send("a",{...action,sheet:"reserve"});
+    assert.equal(cards().find(h=>h.opened).id,"hero");
+    assert.deepEqual(cards().filter(h=>h.favorite).map(h=>h.id),["reserve"]);
+    await send("a",{...action,sheet:"reserve",mode:"clear"});
+    assert(!cards().some(h=>h.favorite));
+    const info={type:"info",about:"Our game",contact:"At the table"};
+    await send("a",info,403);
+    await send("admin",info);
+    assert.equal((await (await request("a","info")).json()).about,info.about);
+  });
   const join={type:"join",builder:true,campaign,sheet:"hero"};
   const party="party/"+campaign;
   const sheet=party+"/sheet/a";
@@ -117,6 +134,29 @@ test("campaign invites, character ownership, DM visibility and replacement after
   await send("a",join,409);
   save("a","hero");
   await send("a",join);
+  await t.test("Player profiles and removing accepted friends",async()=>{
+    const image="data:image/jpeg;base64,/9j/AAAA";
+    const profile={type:"profile",name:"Robin",image,bio:"Bard player",pronouns:"they/them"};
+    await send("a",{...profile,name:"DM"},409);
+    await send("a",{...profile,image:"https://example.test/track"},400);
+    await send("a",profile);
+    const people=async id=>(await (await request(id,"state")).json()).people;
+    const robin=(await people("dm")).find(p=>p.id==="a");
+    assert.equal(robin.name,"Robin");
+    assert.equal(robin.image,image);
+    assert.equal(robin.bio,profile.bio);
+    assert.equal(robin.pronouns,profile.pronouns);
+    assert.deepEqual(JSON.parse(robin.shared),["Fen"]);
+    assert.equal(robin.email,undefined);
+    await send("stranger",{type:"request",name:"Robin"});
+    assert.equal((await people("stranger"))[0].image,null);
+    await send("stranger",{type:"unfriend",friend:"a"},409);
+    await send("a",{...profile,image:null});
+    await send("a",{type:"unfriend",friend:"dm"});
+    assert.equal((await people("dm")).some(f=>f.id==="a"),false);
+    assert.equal((await people("a")).some(f=>f.id==="dm"),false);
+    assert.equal((await request("a",party)).status,200);
+  });
   await send("admin",{...grant,enabled:false});
   await send("dm",create,403);
 });

@@ -1,6 +1,7 @@
 import {useState,type FormEvent} from "react";
 import {Link,useNavigate,useSearchParams} from "react-router";
-import {Bell,BookOpen,ChevronRight,Crown,Plus,UserPlus,Users} from "lucide-react";
+import {Avatar} from "./Avatar";
+import {ArrowLeft,Send,X,UserMinus,Bell,BookOpen,ChevronRight,Crown,Plus,UserPlus,Users} from "lucide-react";
 import {PartySheet} from "./Library";
 import {Portrait} from "./Portrait";
 import {useResource} from "./useResource";
@@ -41,6 +42,8 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
   const [message,tell]=useState("");
   const [error,fail]=useState("");
   const [creating,create]=useState(false);
+  const [selected,selectFriend]=useState("");
+  const [removing,remove]=useState(false);
   const [adding,add]=useState(false);
   const [waiting,stay]=useState(false);
   async function send(body:Record<string,unknown>,success:string,done?:(result:{campaign:string})=>void){
@@ -64,6 +67,9 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
   const Container=friendList||notifications?"div":"main";
   if(!social)return <Container className="parties">{failed?<button onClick={refreshParty}>Couldn’t load data. Retry</button>:<p>Loading…</p>}</Container>;
   const friends=social.people.filter(f=>f.accepted);
+  const profile=friends.find(f=>f.id===selected);
+  const shared:string[]=JSON.parse(profile?.shared||"[]");
+  const pending=social.people.filter(f=>!f.accepted&&f.outgoing);
   const requests=social.people.filter(incoming);
   const invites=social.campaigns.filter(invited);
   const member=party.data?.find(m=>m.id===user.id);
@@ -97,21 +103,40 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
     {message&&<p role="status">{message}</p>}
     {error&&<p role="alert">{error}</p>}
     <fieldset disabled={busy}>
-      {friendList?<div className="party-grid">
+      {friendList?profile?<section className="friend-profile">
+        <button onClick={()=>{selectFriend("");remove(false);fail("")}}><ArrowLeft size={16}/> My friends</button>
+        <Avatar person={profile} size={86}/>
+        <h2>{profile.name}</h2>
+        {profile.pronouns&&<small>{profile.pronouns}</small>}
+        {profile.bio&&<p>{profile.bio}</p>}
+        <small>Shared campaigns</small>
+        {shared.length?shared.map((name,i)=><p key={i}>{name}</p>):<p>No shared campaigns yet.</p>}
+        {removing?<div className="remove-friend">
+          <p>Remove {profile.name} from your friends? Your campaigns won’t change.</p>
+          <div className="friend-actions">
+            <button onClick={()=>remove(false)}><X size={15}/>Cancel</button>
+            <button className="danger" onClick={()=>send({type:"unfriend",friend:profile.id},"Friend removed.",()=>{selectFriend("");remove(false)})}><UserMinus size={16}/>Remove</button>
+          </div>
+        </div>:<button className="danger" onClick={()=>remove(true)}><UserMinus size={17}/>Remove friend</button>}
+      </section>:<div className="party-grid">
         <section className="party-panel">
-          <h2><Users/> My friends · {friends.length}</h2>
-          <button className="action" onClick={()=>add(!adding)}>{adding?"Cancel":<><UserPlus size={17}/> Add friend</>}</button>
-          {adding&&<form onSubmit={e=>submit(e,"request")}><label>Player name<input name="name" required maxLength={150} placeholder="Exact account name"/></label>
-            <button className="action">Send friend request</button></form>}
-          {!friends.length&&<p>Add a friend by their account name to start inviting them to campaigns.</p>}
-          {friends.map(f=><div key={f.id} className="party-row"><span>{f.name}</span></div>)}
+          <h2><Users/> My friends <small>{friends.length}</small></h2>
+          {adding?<form onSubmit={e=>submit(e,"request")}><label>Player name<input name="name" required maxLength={100} placeholder="Exact account name"/></label>
+            <div className="friend-actions">
+              <button type="button" onClick={()=>{add(false);fail("")}}><X size={15}/>Cancel</button>
+              <button className="action" aria-label="Send friend request"><Send size={15}/>Send request</button>
+            </div></form>:
+            <button className="action add-friend" onClick={()=>{add(true);tell("");fail("")}}><UserPlus size={18}/> Add friend</button>}
+          {!friends.length&&!adding&&<p>Add a friend by their player name.</p>}
+          {friends.map(f=><button key={f.id} className="friend-entry" onClick={()=>{selectFriend(f.id);tell("");fail("");add(false)}}>
+            <Avatar person={f}/><span>{f.name}</span><ChevronRight size={16}/>
+          </button>)}
         </section>
-        <section className="party-panel">
+        {(requests.length+pending.length)>0&&<section className="party-panel">
           <h2><Bell/> Friend requests</h2>
           {!!requests.length&&<button onClick={()=>{document.getElementById("friends")?.hidePopover();document.getElementById("notifications")?.showPopover()}}>Review incoming requests · {requests.length} →</button>}
-          {social.people.filter(f=>!f.accepted&&f.outgoing).map(f=><div className="party-row" key={f.id}><span>{f.name}</span><small>Request sent</small></div>)}
-          {social.people.every(f=>f.accepted)&&<p>No pending friend requests.</p>}
-        </section>
+          {pending.map(f=><div className="party-row" key={f.id}><span>{f.name}</span><small>Request sent</small></div>)}
+        </section>}
       </div>:notifications?<section className="party-panel"><h2><Bell/> Notifications</h2>
         {inbox}{!shares.length&&!requests.length&&!invites.length&&<p>No pending notifications.</p>}
       </section>:id?campaign?<>
@@ -137,7 +162,7 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
               </section>
               {!!campaign.owner&&<section className="party-panel"><h2><UserPlus/> Invite friends</h2>
                 {!friends.length&&<p><button popoverTarget="friends">Add a friend first →</button></p>}
-                {friends.map(f=><div key={f.id} className="party-row"><span>{f.name}</span>
+                {friends.map(f=><div key={f.id} className="party-row"><Avatar person={f}/><span>{f.name}</span>
                   {party.data?.some(m=>m.id===f.id)?<small>On roster</small>:<button onClick={()=>send({type:"invite",campaign:id,friend:f.id},"Invitation sent.")}>Invite</button>}
                 </div>)}
               </section>}

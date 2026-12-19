@@ -38,7 +38,7 @@ export function healthPlan(ctx:SpellContext,con:number|undefined,saved?:Health){
   return {dice,state,die,fixed,bonus,extra,once,levels,missing,total,con};
 }
 
-const armorTypes:Record<string,[number,number]>={
+export const armorTypes:Record<string,[number,number]>={
   padded:[11,10],leather:[11,10],"studded leather":[12,10],hide:[12,2],"chain shirt":[13,2],
   "scale mail":[14,2],breastplate:[14,2],"half plate":[15,2],"ring mail":[14,0],"chain mail":[16,0],splint:[17,0],plate:[18,0]
 };

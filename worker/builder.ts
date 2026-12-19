@@ -41,7 +41,7 @@ export const cardQuery=`WITH sheets AS (
  (SELECT id,payload FROM builder_part WHERE user_id=?1 ORDER BY id,part)
  GROUP BY id
 )
-SELECT id,name,level,builder,species,lineage,image,classes,dead,unfinished FROM (
+SELECT id,name,level,builder,species,lineage,image,classes,dead,unfinished,coalesce(opened,0) opened,coalesce(favorite,0) favorite FROM (
  SELECT id,name,level,0 AS builder,species_id AS species,NULL AS lineage,'' AS image,
  json_array(json_object('id',class_id,'level',level)) AS classes,created_at,0 AS dead,0 AS unfinished
  FROM character WHERE user_id=?1 AND creation_status='completed'
@@ -52,7 +52,7 @@ SELECT id,name,level,builder,species,lineage,image,classes,dead,unfinished FROM 
  UNION ALL SELECT json_extract(value,'$.id'),json_extract(value,'$.training.level') FROM json_each(doc,'$.extra')
  )),b.created_at,b.dead,b.unfinished
  FROM builder_sheet b JOIN sheets s ON b.id=s.id WHERE b.user_id=?1
-) ORDER BY created_at DESC`;
+ ) LEFT JOIN character_activity ON owner=?1 AND hero=id AND kind=builder ORDER BY created_at DESC`;
 
 // Keep individual rows below D1's row limit even with multiple reference images.
 export function sheetStatements(db:D1Database,user:string,id:string,value:z.infer<typeof builderInput>,unfinished=false){

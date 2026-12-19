@@ -1,6 +1,10 @@
 import "./campaigns.css";
+import "./pages.css";
+import {Home,Info} from "./Home";
+import Compendium from "./Compendium";
+import {Avatar} from "./Avatar";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Bell, Users, BookOpen, Shield, CircleUserRound, ChevronDown, LogOut } from "lucide-react";
+import { Bell, Users, Shield, ChevronDown, LogOut } from "lucide-react";
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation } from "react-router";
 import { authClient } from "./auth-client";
 import Login from "./Login";
@@ -37,12 +41,12 @@ function Account({ user }: { user: User }) {
   return (
     <div className="relative">
       <button className="account-trigger" popoverTarget="account" aria-label="Account menu">
-        <CircleUserRound size={20} />
+        <Avatar person={user} size={30}/>
         <span className="hidden max-w-36 truncate sm:block">{user.name}</span>
         <ChevronDown size={16} />
       </button>
       <div id="account" popover="auto">
-        <strong>{user.name}</strong>
+        <div className="flex items-center gap-3"><Avatar person={user} size={42}/><strong>{user.name}</strong></div>
         <p className="text-sm text-zinc-400">{user.email}</p>
         <p className="my-3 text-xs uppercase tracking-widest text-amber-300">
           {user.role === "admin" ? "Administrator" : "Player"}
@@ -107,8 +111,8 @@ function Layout() {
   const admin = user?.role === "admin";
   const params = new URLSearchParams(search);
   const next = params.get("next");
-  const destination = next === "/admin" || next === "/settings" || next?.startsWith("/dashboard?") || next==="/notifications" || next==="/friends" || next==="/campaigns" || next?.startsWith("/campaigns?")
-    ? next : "/dashboard";
+  const destination = next==="/dashboard" || next==="/compendium" || next?.startsWith("/compendium?") || next==="/info" || next === "/admin" || next === "/settings" || next?.startsWith("/dashboard?") || next==="/notifications" || next==="/friends" || next==="/campaigns" || next?.startsWith("/campaigns?")
+    ? next : "/";
   const login = pathname === "/login" || pathname === "/login/";
 
   useEffect(() => {
@@ -118,15 +122,17 @@ function Layout() {
     return () => clearTimeout(timer);
   }, [data, refetch]);
 
-  function protectedPage(path: "/dashboard" | "/admin" | "/settings" | "/campaigns") {
+  function protectedPage(path: "/compendium" | "/info" | "/dashboard" | "/admin" | "/settings" | "/campaigns") {
     if (!user) {
-      const target = (path === "/dashboard" || path==="/campaigns") && search ? encodeURIComponent(path + search) : path;
+      const target = (path === "/dashboard" || path==="/campaigns" || path==="/compendium") && search ? encodeURIComponent(path + search) : path;
       return <Navigate replace to={"/login?next=" + target + (wasSignedIn ? "&expired=1" : "")} />;
     }
+    if(path==="/info")return <Info admin={admin}/>;
+    if(path==="/compendium")return <Compendium/>;
     if(path==="/campaigns")return <Suspense fallback={<p>Loading…</p>}>
       <Campaigns key={user.id+path+search} user={user} social={social.data} failed={social.failed} notifications={false} friendList={false}/>
     </Suspense>;
-    if (path === "/settings" && data) return <Settings key={user.id} session={data} />;
+    if (path === "/settings" && data) return <Settings key={user.id} session={data} profile={social.data?.profile} />;
     const adminOnly = path === "/admin";
     if (adminOnly && !admin) return <Notice title="Access denied" message="This page requires an administrator account." />;
     if (adminOnly) return <Administration currentId={user.id} />;
@@ -145,10 +151,13 @@ function Layout() {
             D&D Character Creator
           </Link>
           {user ? <>
-            {!user.mustChangePassword && <nav aria-label="Main" className="order-last flex flex-wrap w-full gap-x-4 gap-y-2 text-sm md:order-none md:mr-auto md:ml-8 md:w-auto">
-              <NavLink to="/dashboard">Dashboard</NavLink>
+            {!user.mustChangePassword && <nav aria-label="Main" className="site-tabs">
+              <NavLink to="/">Home</NavLink>
+              <NavLink to="/dashboard">My Characters</NavLink>
               <NavLink to="/campaigns">Campaigns</NavLink>
-              {admin && <NavLink to="/admin">Administration</NavLink>}
+              <NavLink to="/compendium">Compendium</NavLink>
+              <NavLink to="/info">Info &amp; Contact</NavLink>
+              {admin && <NavLink className="admin-tab" to="/admin"><Shield size={15}/>Administration</NavLink>}
             </nav>}
             <div className="flex items-center gap-2">
               {!user.mustChangePassword&&<SocialMenus key={user.id} user={user} social={social} count={count}/>}
@@ -162,9 +171,11 @@ function Layout() {
           Couldn’t check your session. <button className="action" onClick={() => refetch()}>Retry</button>
         </div> : user?.mustChangePassword && pathname !== "/settings" ? <Navigate replace to="/settings" /> : (
           <Routes>
-            <Route path="/" element={<Home />} />
+            <Route path="/" element={<Home user={user??undefined} admin={admin}/>} />
             <Route path="/login" element={user ? <Navigate replace to={destination} />
               : <Login destination={destination} expired={params.has("expired")} />} />
+            <Route path="/info" element={protectedPage("/info")} />
+            <Route path="/compendium" element={protectedPage("/compendium")} />
             <Route path="/dashboard" element={protectedPage("/dashboard")} />
             <Route path="/campaigns" element={protectedPage("/campaigns")} />
             <Route path="/friends" element={<Navigate replace to="/dashboard" state={{menu:"friends"}}/>} />
@@ -185,89 +196,6 @@ function Notice({ title, message }: { title: string; message: string }) {
       <p className="my-6 text-zinc-400">{message}</p>
       <Link to="/" className="action">Back home</Link>
     </main>
-  );
-}
-
-function Home() {
-  const [status, setStatus] = useState("Connecting");
-
-  useEffect(() => {
-    fetch("/api/health")
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error("Backend unavailable");
-        }
-        return response.json();
-      })
-      .then((data) => setStatus(data.status))
-      .catch(() => setStatus("offline"));
-  }, []);
-
-  const features = [
-    {
-      title: "Characters",
-      description: "Create and manage your D&D characters.",
-      icon: Users,
-      to: "/dashboard",
-    },
-    {
-      title: "Compendium",
-      description: "Explore 2014 and 2024 classes, species, backgrounds, spells and feats.",
-      icon: BookOpen,
-      to: "/dashboard?view=compendium",
-    },
-    {
-      title: "Administration",
-      description: "Manage users and website content.",
-      icon: Shield,
-      to: "/admin",
-    },
-  ];
-
-  return (
-      <main className="mx-auto max-w-6xl px-6 py-20">
-        <p className="mb-4 text-sm uppercase tracking-widest text-amber-500">
-          Your adventure begins here
-        </p>
-
-        <h1 className="mb-4 text-5xl font-bold">
-          Forge your character.
-        </h1>
-
-        <p className="mb-12 max-w-xl text-lg text-zinc-400">
-          Create characters, explore the rules and prepare
-          for your next adventure.
-        </p>
-
-        <div className="grid gap-6 md:grid-cols-3">
-          {features.map(({ title, description, icon: Icon, to }) => (
-            <Link to={to}
-              key={title}
-              className="rounded-xl border border-zinc-800 bg-zinc-900 p-6"
-            >
-              <Icon className="mb-4 text-amber-500" size={28} />
-              <h2 className="mb-2 text-xl font-semibold">
-                {title}
-              </h2>
-              <p className="text-zinc-400">{description}</p>
-              <p className="mt-6 text-sm text-amber-300">
-                Open →
-              </p>
-            </Link>
-          ))}
-        </div>
-
-        <div className="mt-12 flex items-center gap-2 text-sm">
-          <span
-            className={`h-2 w-2 rounded-full ${
-              status === "online"
-                ? "bg-green-500"
-                : "bg-red-500"
-            }`}
-          />
-          Backend status: {status}
-        </div>
-      </main>
   );
 }
 
