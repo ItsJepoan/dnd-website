@@ -1,7 +1,7 @@
 import {useState,type FormEvent} from "react";
 import {Link,useNavigate,useSearchParams} from "react-router";
 import {Avatar} from "./Avatar";
-import {ArrowLeft,Send,X,UserMinus,Bell,BookOpen,ChevronRight,Crown,Plus,UserPlus,Users} from "lucide-react";
+import {ArrowLeft,Send,X,UserMinus,Bell,BookOpen,ChevronDown,ChevronRight,Crown,Plus,UserPlus,Users} from "lucide-react";
 import {PartySheet} from "./Library";
 import {Portrait} from "./Portrait";
 import {useResource} from "./useResource";
@@ -149,8 +149,28 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
                 {waiting&&<p>Waiting for revival. Your current character stays in the party.</p>}</>:<h2>Your seat is reserved</h2>}
               {(!member.dead||!waiting)&&picker}
             </section>}
-            <div className="party-grid">
-              <section className="party-panel"><h2><Users/> Party · {party.data.filter(m=>m.joined).length}</h2>
+              <section className="party-panel">
+                <div className="roster-heading">
+                  <h2><Users/> Party · {party.data.filter(m=>m.joined).length} joined
+                    {party.data.some(m=>!m.joined)&&<small>· {party.data.filter(m=>!m.joined).length} invited</small>}
+                  </h2>
+                  {!!campaign.owner&&<>
+                    <button className="action invite-trigger" popoverTarget="party-invites">
+                      <UserPlus size={18}/>Invite friends<ChevronDown size={16}/>
+                    </button>
+                    <div id="party-invites" popover="auto" role="region" aria-label="Invite friends">
+                      {!friends.length&&<button popoverTarget="friends">Add a friend first →</button>}
+                      {friends.map(f=>{
+                        const player=party.data?.find(m=>m.id===f.id);
+                        return <div key={f.id} className="invite-row">
+                          <Avatar person={f}/><span>{f.name}</span>
+                          {player?<small>{player.joined?"In party":"Invited"}</small>:
+                            <button onClick={()=>send({type:"invite",campaign:id,friend:f.id},"Invitation sent to "+f.name+".")}>Invite</button>}
+                        </div>;
+                      })}
+                    </div>
+                  </>}
+                </div>
                 {!party.data.length&&<p>No players yet. Invite a friend to begin.</p>}
                 {party.data.map(m=><div key={m.id} className="party-row">
                   <span><strong>{m.name}{user.id===m.id?" · You":""}</strong>
@@ -160,13 +180,6 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
                   {m.ownSheet&&<Link to={"/dashboard?"+(m.builder?"sheet":"character")+"="+encodeURIComponent(m.ownSheet)}>My sheet</Link>}
                 </div>)}
               </section>
-              {!!campaign.owner&&<section className="party-panel"><h2><UserPlus/> Invite friends</h2>
-                {!friends.length&&<p><button popoverTarget="friends">Add a friend first →</button></p>}
-                {friends.map(f=><div key={f.id} className="party-row"><Avatar person={f}/><span>{f.name}</span>
-                  {party.data?.some(m=>m.id===f.id)?<small>On roster</small>:<button onClick={()=>send({type:"invite",campaign:id,friend:f.id},"Invitation sent.")}>Invite</button>}
-                </div>)}
-              </section>}
-            </div>
           </>}
         </>}
       </>:<p>Campaign unavailable. <button onClick={refreshParty}>Refresh</button></p>:<div className={requests.length+invites.length?"party-grid":""}>
