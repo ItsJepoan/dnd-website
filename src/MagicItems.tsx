@@ -1,8 +1,10 @@
+import {Quantity} from "./Quantity";
+import {validQuantity} from "./bagRules";
 import {Link,useSearchParams} from "react-router";
 import {useState} from "react";
 import {ChevronDown,Search} from "lucide-react";
 import {Overlay} from "./CreatorDialog";
-import {armorTypes} from "./characterStats";
+import {magicBases,type CatalogueItem} from "./bagRules";
 import {useResource} from "./useResource";
 import type {MagicItem} from "./magicRules";
 import type {CustomItem} from "./equipment";
@@ -23,23 +25,24 @@ export function MagicDetail({data:d}:{data:MagicItem}){
   {d.link&&<a href={d.link} target="_blank" rel="noreferrer">Full rules ↗</a>}
  </div>
 }
-function Entry({d,pick,link}:{d:MagicItem;pick?:Pick;link?:boolean}){
+function Entry({d,pick,link,gear}:{gear:CatalogueItem[];d:MagicItem;pick?:Pick;link?:boolean}){
  const [open,set]=useState(false);
  const armor=d.type==="Armor";
- const kind=d.subtitle.toLowerCase().split(")")[0].replaceAll("half-plate","half plate");
- const listed=kind.slice(7).split(/, (?:or )?| or /).map(s=>s.replace(/ armor$/,""));
- const bases=armor?kind.includes("shield")?["shield"]:Object.keys(armorTypes).filter((a,i)=>
-   (listed.includes(a)||kind.includes(i<3?"light":i<8?"medium":"heavy")||!kind.includes("(")||kind==="armor (any")&&!(/except hide|not hide/.test(kind)&&a==="hide")):[];
- const [base,choose]=useState(bases.length===1?bases[0]:"");
- return <details className="gear-entry" onToggle={e=>set(e.currentTarget.open)}>
-  <summary><span>{d.name}</span><small>{d.type}{d.price&&" · "+d.price}{d.attune?" · Attunement":""}</small><ChevronDown size={16}/></summary>
+ const bases=open&&pick?magicBases(d,gear):[];
+ const [amount,change]=useState("1");
+ const [chosen,choose]=useState("");
+ const base=bases.length===1?bases[0].name:chosen;
+ return <details className="gear-entry" data-rarity={d.rarity} onToggle={e=>set(e.currentTarget.open)}>
+  <summary><span style={{color:"var(--rarity)"}}>{d.name}</span><small>{d.type}{d.price&&" · "+d.price}{d.attune?" · Attunement":""}</small><ChevronDown size={16}/></summary>
   {open&&<><MagicDetail data={d}/>{pick&&<div className="gear-years">
-   {bases.length>1&&<select aria-label="Base armor" value={base} onChange={e=>choose(e.target.value)}><option value="">Choose armor</option>{bases.map(a=><option key={a}>{a}</option>)}</select>}
-   <button className="action" disabled={armor&&!base} onClick={()=>pick({id:"",edition:d.edition??2014,magicId:d.id,name:d.name,type:base||d.type,image:"",description:[d.rarity,d.source,d.price].filter(Boolean).join(" · ")})}>{link?"Link this item":"Add to inventory"}</button>
+   {bases.length>1&&<select aria-label={armor?"Base armor":"Base weapon"} value={base} onChange={e=>choose(e.target.value)}><option value="">Choose {armor?"armor":"weapon"}</option>{bases.map(a=><option key={a.id} value={a.name}>{a.name} · {a.stats.Damage||a.group}</option>)}</select>}
+   {!link&&<Quantity value={amount} change={change}/>}
+   <button className="action" disabled={!validQuantity(amount)||(armor||d.type==="Weapon")&&(!gear.length||bases.length>0&&!base)} onClick={()=>pick({id:"",...link?{}:{quantity:Number(amount)},edition:d.edition??2014,magicId:d.id,name:d.name,type:base||d.type,image:"",description:[d.rarity,d.source,d.price].filter(Boolean).join(" · ")})}>{link?"Link this item":"Add to inventory"}</button>
   </div>}</>}
  </details>
 }
 function Directory({pick,link,year}:{year:number;pick?:Pick;link?:boolean}){
+ const gear=useResource<CatalogueItem[]>("/api/equipment?edition="+year);
  const {data,failed}=useResource<MagicItem[]>("/api/magic-items?edition="+year);
  const [q,search]=useState(""),[type,set]=useState(""),[rarity,filter]=useState("");
  if(!data)return <p>{failed?"Could not load magic items.":"Loading magic items…"}</p>;
@@ -55,7 +58,7 @@ function Directory({pick,link,year}:{year:number;pick?:Pick;link?:boolean}){
   <div className="gear-count">{matches.length} items</div>
   {rarities.map(r=>{
    const list=matches.filter(d=>d.rarity===r);
-   return list.length?<section className="gear-category" key={r}><h2>{r} · {list.length}</h2><div className="gear-group">{list.map(d=><Entry link={link} key={d.id} d={d} pick={pick}/>)}</div></section>:null
+   return list.length?<section className="gear-category" key={r}><h2>{r} · {list.length}</h2><div className="gear-group">{list.map(d=><Entry gear={gear.data??[]} link={link} key={d.id} d={d} pick={pick}/>)}</div></section>:null
   })}
  </div>
 }

@@ -48,7 +48,7 @@ body:has(.creator-dialog[open]){overflow:hidden}
 .class-step summary{cursor:pointer;list-style:none;padding:.95rem 1rem;color:#fff0d6;font-weight:600}
 .class-step summary span{flex:1}
 .class-step summary small{margin:0}
-.class-step details[open] summary>svg{transform:rotate(180deg)}
+.class-step details[open]>summary>svg:last-child{transform:rotate(180deg)}
 .class-body{padding:1rem;border-top:1px solid #423831}
 .class-body p{white-space:pre-line;font-size:.94rem;color:#d0c8bf;line-height:1.65}
 .class-body>*+*{margin-top:.85rem}

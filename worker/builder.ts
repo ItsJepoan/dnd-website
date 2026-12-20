@@ -15,6 +15,9 @@ const counters=z.record(z.string(),counter);
 const training=z.object({level:z.int().min(1).max(20),picks,specialization:origin.optional()});
 export const builderInput=z.object({
  play:z.object({
+   discarded:counters.optional(),unpacked:counters.optional(),
+   coinChanges:z.record(z.string().regex(/^(CP|SP|EP|GP|PP)$/),z.number().int()).optional(),
+   startingGold:z.number().int().min(50).max(200).optional(),
    effects:z.array(z.object({name:z.string().max(150),level:z.int().min(0).max(9),edition,
      duration:z.string().max(150),concentration:z.boolean(),other:z.boolean().optional()})).max(100).optional(),
    tempSource:z.string().max(150).optional(),damage:counter,temp:counter,wins:counter.max(2),fails:counter.max(3),stable:z.boolean(),
@@ -26,7 +29,7 @@ export const builderInput=z.object({
  origin:origin.optional(),background:origin.optional(),
  scores:assignment.extend({method:z.enum(["Standard array","Point buy","Flexible point buy","Manual","Rolled (4d6)","Rolled (d20)"]),saved:z.record(z.string(),assignment).optional()}).optional(),
  health:z.object({classId:z.string(),method:z.enum(["Rolled","Fixed","Manual"]),manual:z.record(z.string(),z.int().min(1).max(12)).optional(),rolls:z.record(z.string(),z.int().min(1).max(12))}).optional(),
- inventory:z.object({kitMagic:z.record(z.string(),z.object({active:z.boolean().optional(),variant:z.string().optional(),grants:z.array(z.string().max(100)).optional()})).optional(),classId:z.string().optional(),armor:z.string().optional(),shield:z.string().optional(),picks,items:z.array(z.object({id:z.string(),name:z.string(),type:z.string(),description:z.string(),magicId:z.string().optional(),edition:edition.optional(),active:z.boolean().optional(),variant:z.string().optional(),grants:z.array(z.string().max(100)).optional(),image}))}).optional(),
+ inventory:z.object({kitMagic:z.record(z.string(),z.object({type:z.string().optional(),active:z.boolean().optional(),variant:z.string().optional(),grants:z.array(z.string().max(100)).optional()})).optional(),classId:z.string().optional(),armor:z.string().optional(),shield:z.string().optional(),picks,items:z.array(z.object({quantity:counter.min(1).optional(),id:z.string(),name:z.string(),type:z.string(),description:z.string(),magicId:z.string().optional(),edition:edition.optional(),active:z.boolean().optional(),variant:z.string().optional(),grants:z.array(z.string().max(100)).optional(),image}))}).optional(),
  profile:z.object({fields:picks,pictures:z.array(z.object({id:z.string(),src:image,caption:z.string()}))}).optional(),
  magic:z.object({edition:edition.optional(),books:z.record(z.string(),z.object({settings:picks,spells:z.record(z.string(),z.array(z.string()))})).optional()}).optional()
 }).refine(v=>{

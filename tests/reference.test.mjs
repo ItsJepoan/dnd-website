@@ -864,3 +864,50 @@ test("2024 supplied option guides include costs, sources and pact requirements",
  assert.ok(options(5,legion).some(i=>i.name==="Call of the Void"&&i.detail.includes("Shadow Shield")));
  assert.ok(options(9,legion).some(i=>i.name==="Legion Summoning"));
 });
+
+import {traits} from "../src/playRules.ts";
+test("selected shots and Metamagic spend their own class resource",()=>{
+ const article=row=>({row,data:JSON.parse(row.detail)});
+ const base=(name,edition)=>article(classRows.find(r=>r.section==="Classes"&&r.name===name&&r.edition===edition));
+ const sub=article(classRows.find(r=>r.id==="2014-Subclasses-arcane-archer-xge-fighter"));
+ const training={level:3,picks:{}};
+ const spec=specialization(sub.row,3,{"guide:1":"Banishing Arrow","guide:2":"Bursting Arrow"});
+ const arrows=traits({base:base("Fighter",2014),sub,training},{plan:plan("Fighter",3,{},2014),spec,pb:2},{}).filter(t=>t.choice);
+ assert.deepEqual(arrows.map(t=>t.name),["Banishing Arrow","Bursting Arrow"]);
+ assert.ok(arrows.every(t=>t.short&&t.limit===2&&t.key==="feature:Arcane Shot"&&t.body));
+ const sorcery=plan("Sorcerer",3,{"2:Metamagic 1":"Quickened Spell","2:Metamagic 2":"Careful Spell"});
+ const options=traits({base:base("Sorcerer",2024),training},{plan:sorcery,pb:2},{}).filter(t=>t.choice);
+ assert.deepEqual(options.map(t=>[t.name,t.cost]),[["Quickened Spell",2],["Careful Spell",1]]);
+ assert.ok(options.every(t=>t.limit===3&&t.key==="feature:Font of Magic"));
+});
+
+import {packContents,stack,pack as inventoryPack} from "../src/bagRules.ts";
+test("all packs have edition-specific, individually transferable contents",()=>{
+ const packs=db.prepare("SELECT name,data FROM entry WHERE kind='Equipment' AND name LIKE '% Pack'").all();
+ assert.equal(packs.length,14);
+ for(const row of packs){
+   const entry={name:row.name,...JSON.parse(row.data)};
+   const contents=packContents(entry);
+   assert.ok(contents.length>=7&&contents.every(c=>c.name&&c.quantity>0),entry.name);
+   if(!entry.name.startsWith("Dungeoneer"))continue;
+   const source=[{name:entry.name,id:"kit",edition:entry.edition}];
+   const load=state=>inventoryPack(source,[],[entry],[entry],undefined,state);
+   const [pack]=load({});
+   const torches=pack.contents.find(c=>/^torches$/i.test(c.name));
+   assert.equal(torches.quantity,10);
+   assert.ok(pack.contents.some(c=>entry.edition===2014?c.name==="50 feet of hempen rope"&&c.quantity===1:c.name==="Caltrops"));
+   const [partial]=load({unpacked:{[torches.key]:3}});
+   assert.equal(partial.contents.find(c=>c.key===torches.key).quantity,7);
+   assert.deepEqual(load({discarded:{kit:1}}),[]);
+ }
+});
+test("stack sizes include ammunition bundles and separate quivers",()=>{
+ for(const name of ["20 arrows","20 x arrows","20×arrows","Arrows (20)","Arrows x20"])assert.equal(stack(name).quantity,20);
+ assert.equal(stack("two handaxes").quantity,2);
+ assert.equal(stack("10 feet of string").quantity,1);
+ const ammo={name:"Arrows",category:"Weapons",group:"Ammunition",stats:{Amount:"20"}};
+ const items=[{id:"kit",name:"a quiver of 20 arrows",edition:2014},{id:"added",name:"Arrows",edition:2024}];
+ const rows=inventoryPack(items,[],[],[ammo],undefined,{discarded:{"kit:ammo":1,added:19}});
+ assert.deepEqual(rows.map(i=>i.quantity),[1,19,1]);
+ assert.equal(rows[2].stacked,true);
+});

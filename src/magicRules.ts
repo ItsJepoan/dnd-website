@@ -87,7 +87,7 @@ export function itemSpells({item,data}:Relic){
  const gemCosts:Record<string,number>={Blight:3,"Ice Storm":3,Fireball:2,"Water Breathing":2,Fly:2};
  const costs:Record<string,number>={"Chain Lightning":3,"Gust of Wind":2,"Stone Shape":2,Stoneskin:3,"Wall of Stone":3,Fireball:2,"Wall of Fire":3,"Control Water":3,"Ice Storm":2,"Wall of Ice":3};
  const selected=data.variants?.[item.variant??""];
- return [...spells,...(Array.isArray(selected)?selected:[]),...options.map(name=>({name,cost:data.name==="Shard Solitaire"?gemCosts[name]??6:data.name==="Ring of Elemental Command"?costs[name]??1:data.name==="Docent"?0:-1})),...[...item.grants??[]].map(name=>({name,cost:data.name==="Docent"?0:data.charges?1:-1}))].map((grant:Grant)=>({
+ return [...spells,...(Array.isArray(selected)?selected:[]),...options.map(name=>({name,cost:data.name==="Shard Solitaire"?gemCosts[name]??6:data.name==="Ring of Elemental Command"?costs[name]??1:data.name==="Docent"?0:-1}))].map((grant:Grant)=>({
    name:grant.name,level:grant.level,cost:Math.abs(grant.cost),key:"item:"+item.id+(grant.cost<0?":"+grant.name:""),limit:grant.cost<0?1:data.charges
  }));
 }
@@ -111,6 +111,12 @@ export function variants(d:MagicItem):[string,string[]][]{
  if(["Guild Signet","Helm of the Gods"].includes(d.name))return table.slice(2).map(([v,s])=>[v,[s]]);
  if(["Instrument of the Bards","Sage's Signet"].includes(d.name))return table.filter(row=>row[1]?.toLowerCase()===d.rarity.toLowerCase()).map(([v,,s])=>[v,s.replace(/ \([^)]+\)/g,"").split(", ")]);
  return [];
+}
+export function restRecharge(d:MagicItem,long:boolean){
+ if(["Potion","Scroll"].includes(d.type))return false;
+ const text=d.body.join(" ");
+ const rules=text.match(/(?:regains? (?:all |any )?(?:of )?(?:its )?(?:expended |spent )?charges|(?:can.t|cannot|must finish|once you|until you|once per|use .*?again)[^.]{0,100})[^.]{0,85}?(?:short or long|short|long) rest/gi)??[];
+ return rules.some(line=>/short/i.test(line)||long);
 }
 export function recover(d:MagicItem,roll:(n:number)=>number){
  if(d.name==="Skull Helm")return 1;

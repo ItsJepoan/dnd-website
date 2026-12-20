@@ -2,6 +2,7 @@ import {useEffect,useState} from "react";
 
 export type Campaign={id:string;name:string;description:string;dm:string;owner:number;joined:number|null;dead:number|null;size:number};
 export type Person={bio?:string;pronouns?:string;image?:string|null;shared?:string|null;id:string;name:string;accepted:number;outgoing:number};
+export type DMPC={dmpc:1;id:string;visible:number;hero:string;level:number;dead:number;ownSheet:string|null;builder:number|null};
 export type PartyMember={id:string;name:string;hero:string|null;level:number;ownSheet:string|null;dmSheet:string|null;joined:number;builder:number;dead:number};
 export type Social={profile?:{bio:string;pronouns:string};shares?:{id:string;name:string;sender:string;unfinished:number}[];dm:boolean;people:Person[];campaigns:Campaign[]};
 export const incoming=(p:Person)=>!p.accepted&&!p.outgoing;

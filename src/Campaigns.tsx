@@ -1,11 +1,11 @@
 import {useState,type FormEvent} from "react";
 import {Link,useNavigate,useSearchParams} from "react-router";
 import {Avatar} from "./Avatar";
-import {ArrowLeft,Send,X,UserMinus,Bell,BookOpen,ChevronDown,ChevronRight,Crown,Plus,UserPlus,Users} from "lucide-react";
+import {Eye,EyeOff,ArrowLeft,Send,X,UserMinus,Bell,BookOpen,ChevronDown,ChevronRight,Crown,Plus,UserPlus,Users} from "lucide-react";
 import {PartySheet} from "./Library";
 import {Portrait} from "./Portrait";
 import {useResource} from "./useResource";
-import {incoming,invited,refreshParty,useSocial,type Social,type PartyMember} from "./social";
+import {incoming,invited,refreshParty,useSocial,type Social,type DMPC,type PartyMember} from "./social";
 
 
 type Player={name:string;id:string};
@@ -13,22 +13,24 @@ type Hero={unfinished?:number;id:string;name:string;level:number;image?:string;b
 const url=(id:string)=>"/campaigns?party="+encodeURIComponent(id);
 const join=(id:string)=>"/campaigns?join="+encodeURIComponent(id);
 
-function Picker({campaign,busy,choose}:{campaign:string;busy:boolean;choose:(hero:Hero)=>void}){
+function Picker({campaign,busy,choose,companions}:{companions?:DMPC[];campaign:string;busy:boolean;choose:(hero:Hero)=>void}){
   const [params]=useSearchParams();
   const {data,failed}=useResource<Hero[]>("/api/characters");
   const created=params.get("created");
+  const available=data?.filter(h=>!companions?.some(d=>d.ownSheet===h.id&&d.builder===h.builder));
   return <section className="party-panel">
-    <h2>Choose your character</h2>
-    <p>Party members see your name, character and level. The DM can read your full character sheet, including notes and images.</p>
-    {failed?<p role="alert">Couldn’t load characters. Please refresh.</p>:!data?<p>Loading characters…</p>:
-      !data.length?<p>Create your first character to join.</p>:
-      [...data].sort((a,b)=>Number(b.id===created)-Number(a.id===created)).map(h=>
+    <h2>{companions?"Choose a DMPC":"Choose your character"}</h2>
+    {companions?<p>Choose a living, finished character. Only you can see it until you show it to players.</p>:
+    <p>Party members see your name, character and level. The DM can read your full character sheet, including notes and images.</p>}
+    {failed?<p role="alert">Couldn’t load characters. Please refresh.</p>:!available?<p>Loading characters…</p>:
+      !available.length?<p>{companions?"No more characters to add.":"Create your first character to join."}</p>:
+      available.sort((a,b)=>Number(b.id===created)-Number(a.id===created)).map(h=>
       <button key={h.builder+":"+h.id} className="party-row pick-hero" disabled={busy||!!h.dead||!!h.unfinished} onClick={()=>choose(h)}>
         <span className="party-picture"><Portrait image={h.image??""}/></span>
         <span><strong>{h.name}</strong><small>Level {h.level} · {h.classes.map(c=>c.name??"Fighter").join(" / ")}{h.unfinished?" · Unfinished":h.dead?" · Dead":h.id===created?" · Just created":""}</small></span>
         {!h.unfinished&&!h.dead&&<ChevronRight size={18}/>}
       </button>)}
-    <Link className="action" to={"/dashboard?view=new&campaign="+encodeURIComponent(campaign)}><Plus size={17}/> Create character</Link>
+    {!companions&&<Link className="action" to={"/dashboard?view=new&campaign="+encodeURIComponent(campaign)}><Plus size={17}/> Create character</Link>}
   </section>
 }
 
@@ -37,7 +39,10 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
   const id=friendList||notifications?"":params.get("party")||params.get("join")||"";
   const campaign=social?.campaigns.find(c=>c.id===id);
   const api="/api/social/party/"+encodeURIComponent(id);
-  const party=useSocial<PartyMember[]>(campaign&&(campaign.owner||campaign.joined)?api:"");
+  const party=useSocial<(PartyMember|DMPC)[]>(campaign&&(campaign.owner||campaign.joined)?api:"");
+  const players=party.data?.filter((m):m is PartyMember=>!("dmpc" in m))??[];
+  const companions=party.data?.filter((m):m is DMPC=>"dmpc" in m)??[];
+  const [pickerCampaign,pickDMPC]=useState("");
   const [busy,wait]=useState(false);
   const [message,tell]=useState("");
   const [error,fail]=useState("");
@@ -72,8 +77,8 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
   const pending=social.people.filter(f=>!f.accepted&&f.outgoing);
   const requests=social.people.filter(incoming);
   const invites=social.campaigns.filter(invited);
-  const member=party.data?.find(m=>m.id===user.id);
-  const view=party.data?.find(m=>m.id===params.get("member"));
+  const member=players.find(m=>m.id===user.id);
+  const view=players.find(m=>m.id===params.get("member"));
   const mine=social.campaigns.filter(c=>!invited(c));
   if(campaign?.owner&&view?.hero)return <PartySheet key={JSON.stringify([view.id,view.dmSheet,view.dead,view.level])} user={user}
     path={api+"/sheet/"+encodeURIComponent(view.id)} back={url(id)}/>;
@@ -151,8 +156,8 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
             </section>}
               <section className="party-panel">
                 <div className="roster-heading">
-                  <h2><Users/> Party · {party.data.filter(m=>m.joined).length} joined
-                    {party.data.some(m=>!m.joined)&&<small>· {party.data.filter(m=>!m.joined).length} invited</small>}
+                  <h2><Users/> Party · {players.filter(m=>m.joined).length} joined
+                    {players.some(m=>!m.joined)&&<small>· {players.filter(m=>!m.joined).length} invited</small>}
                   </h2>
                   {!!campaign.owner&&<>
                     <button className="action invite-trigger" popoverTarget="party-invites">
@@ -161,7 +166,7 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
                     <div id="party-invites" popover="auto" role="region" aria-label="Invite friends">
                       {!friends.length&&<button popoverTarget="friends">Add a friend first →</button>}
                       {friends.map(f=>{
-                        const player=party.data?.find(m=>m.id===f.id);
+                        const player=players.find(m=>m.id===f.id);
                         return <div key={f.id} className="invite-row">
                           <Avatar person={f}/><span>{f.name}</span>
                           {player?<small>{player.joined?"In party":"Invited"}</small>:
@@ -171,8 +176,8 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
                     </div>
                   </>}
                 </div>
-                {!party.data.length&&<p>No players yet. Invite a friend to begin.</p>}
-                {party.data.map(m=><div key={m.id} className="party-row">
+                {!players.length&&<p>No players yet. Invite a friend to begin.</p>}
+                {players.map(m=><div key={m.id} className="party-row">
                   <span><strong>{m.name}{user.id===m.id?" · You":""}</strong>
                     <small>{!m.joined?"Invited":!m.hero?"Choosing a character":m.hero+" · Level "+m.level+(m.dead?" · Dead":"")}</small>
                   </span>
@@ -180,6 +185,31 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
                   {m.ownSheet&&<Link to={"/dashboard?"+(m.builder?"sheet":"character")+"="+encodeURIComponent(m.ownSheet)}>My sheet</Link>}
                 </div>)}
               </section>
+              {(!!campaign.owner||companions.length>0)&&<section className="party-panel">
+                <div className="roster-heading">
+                  <h2><Crown/> DMPCs · {companions.length}</h2>
+                  {!!campaign.owner&&<button className="action" aria-expanded={pickerCampaign===id} onClick={()=>pickDMPC(pickerCampaign===id?"":id)}>
+                    {pickerCampaign===id?<><X size={17}/> Cancel</>:<><Plus size={17}/> Add DMPC</>}
+                  </button>}
+                </div>
+                {!!campaign.owner&&<p>New DMPCs are hidden. Players can see the name, level and death status of visible DMPCs. Only you can open their sheets.</p>}
+                {!!campaign.owner&&pickerCampaign===id&&<Picker campaign={id} busy={busy} companions={companions}
+                  choose={h=>send({type:"addDMPC",campaign:id,sheet:h.id,builder:!!h.builder},h.name+" added as a hidden DMPC.",()=>pickDMPC(""))}/>}
+                {companions.map(d=><div key={d.id} className="party-row dmpc-row">
+                  <span><strong>{d.hero}</strong><small>Level {d.level}{d.dead?" · Dead":""}</small></span>
+                  {!!campaign.owner&&d.ownSheet&&<>
+                    <button className="dmpc-visibility" aria-label={(d.visible?"Hide ":"Show ")+d.hero+(d.visible?" from players":" to players")}
+                      onClick={()=>send({type:"showDMPC",campaign:id,entry:d.id,visible:!d.visible},d.hero+(d.visible?" is now hidden.":" is now visible to players."))}>
+                      {d.visible?<><Eye size={16}/> Visible · Hide</>:<><EyeOff size={16}/> Hidden · Show</>}
+                    </button>
+                    <Link to={"/dashboard?"+(d.builder?"sheet":"character")+"="+encodeURIComponent(d.ownSheet)}>Open sheet</Link>
+                    <button aria-label={"Remove "+d.hero+" from campaign"} onClick={()=>{
+                      if(window.confirm("Remove "+d.hero+" from this campaign? The character will stay in My Characters."))
+                        void send({type:"removeDMPC",campaign:id,entry:d.id},d.hero+" removed from this campaign.");
+                    }}>Remove</button>
+                  </>}
+                </div>)}
+              </section>}
           </>}
         </>}
       </>:<p>Campaign unavailable. <button onClick={refreshParty}>Refresh</button></p>:<div className={requests.length+invites.length?"party-grid":""}>

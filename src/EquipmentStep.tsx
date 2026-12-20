@@ -1,9 +1,11 @@
+import {Quantity} from "./Quantity";
+import {validQuantity} from "./bagRules";
 import {MagicPicker} from "./MagicItems";
 import {GearPicker} from "./GearDirectory";
 import {raceParent} from "./raceRules";
 import {wearable} from "./characterStats";
 import {useState} from "react";
-import {Backpack,BookOpen,Package,Plus,Pencil,Trash2} from "lucide-react";
+import {Backpack,Package,Plus,Pencil,Trash2} from "lucide-react";
 import type {Row,Article} from "./Compendium";
 import type {Origin} from "./originRules";
 import {useResource} from "./useResource";
@@ -15,6 +17,7 @@ import "./equipment.css";
 
 export function ItemEditor({initial,close,save}:{initial:CustomItem;close:()=>void;save:(item:CustomItem)=>void}){
   const [item,set]=useState(initial);
+  const [amount,change]=useState("1");
   const [busy,loading]=useState(false);
   const [error,warn]=useState("");
   async function upload(file:File){
@@ -25,13 +28,14 @@ export function ItemEditor({initial,close,save}:{initial:CustomItem;close:()=>vo
     }catch{warn("Choose a valid PNG, JPEG or WebP up to 10 MB.")}
     finally{loading(false)}
   }
-  return <Overlay title={initial.id?"Edit item":"Add custom item"} close={close} action={
-    <button className="action" form="custom-item" disabled={busy||!item.name.trim()}>{initial.id?"Save changes":"Add item"}</button>}>
+  return <Overlay title={initial.id?"Edit item":"Create Custom Item"} close={close} action={
+    <button className="action" form="custom-item" disabled={busy||!item.name.trim()||!validQuantity(amount)}>{initial.id?"Save changes":"Add item"}</button>}>
     <form className="item-editor" id="custom-item" onSubmit={e=>{
       e.preventDefault();
-      if(!busy&&item.name.trim())save({...item,id:item.id||crypto.randomUUID(),name:item.name.trim(),type:item.type.trim()});
+      if(!busy&&item.name.trim())save({...item,...initial.id?{}:{quantity:Number(amount)},id:item.id||crypto.randomUUID(),name:item.name.trim(),type:item.type.trim()});
     }}>
       <label>Name<input required autoFocus value={item.name} onChange={e=>set({...item,name:e.target.value})}/></label>
+      {!initial.id&&<Quantity value={amount} change={change}/>}
       <label>Type<input list="item-types" placeholder="e.g. Trinket" value={item.type} onChange={e=>set({...item,type:e.target.value})}/></label>
       <datalist id="item-types">{["Shield","Leather Armor","Studded Leather","Chain Shirt","Scale Mail","Breastplate","Half Plate","Chain Mail","Plate"].map(t=><option key={t}>{t}</option>)}</datalist>
       <small>For custom armor, use a standard armor type or Shield to equip it.</small>
@@ -82,15 +86,15 @@ export default function EquipmentStep({row,rows,origin,background,training,inven
     <div className="class-bar"><div><small>Step 6</small><h1>Equipment</h1></div>
       <button onClick={()=>go(previous)}>← Back to {advanced?"Subclass":"Class Traits"}</button></div>
     <div className="gear-actions">
-      <button className="action" onClick={()=>edit({id:"",name:"",image:"",type:"",description:""})}><Plus size={18}/>Add custom item</button>
-      <button onClick={()=>pick("magic")}>Magic Items</button>
-      <button aria-label="Browse equipment" onClick={()=>pick(true)}><BookOpen size={18}/>Equipment</button>
+      <button className="action" onClick={()=>edit({id:"",name:"",image:"",type:"",description:""})}><Plus size={18}/>Create Custom Item</button>
+      <button onClick={()=>pick("magic")}><Plus size={18}/>Magic Items</button>
+      <button aria-label="Browse equipment" onClick={()=>pick(true)}><Plus size={18}/>Equipment</button>
     </div>
     {removed&&<p role="status">Removed {removed.name}. <button onClick={()=>{save({...inventory,items:[...inventory.items,removed]});remember(undefined)}}>Undo</button></p>}
     {!!inventory.items.length&&<section><h2>Added items</h2>{inventory.items.map(item=><article key={item.id} className="custom-gear">
       {item.image?<img src={item.image} alt=""/>:<Backpack size={32}/>}
-      <div><small>{item.type}</small><strong>{item.name}</strong><p>{item.description}</p><Equip {...wear} {...item}/></div>
-      <button aria-label={"Edit "+item.name} onClick={()=>edit(item)}><Pencil size={17}/></button>
+      <div><small>{item.type}</small><strong>{item.quantity&&item.quantity>1?item.quantity+" × ":""}{item.name}</strong><p>{item.description}</p><Equip {...wear} {...item}/></div>
+      {!item.edition&&!item.magicId&&<button aria-label={"Edit "+item.name} onClick={()=>edit(item)}><Pencil size={17}/></button>}
       <button aria-label={"Remove "+item.name} onClick={()=>{remember(item);save({...inventory,items:inventory.items.filter(i=>i.id!==item.id)})}}><Trash2 size={17}/></button>
     </article>)}</section>}
     <section><h2>Class · {row.name}</h2>

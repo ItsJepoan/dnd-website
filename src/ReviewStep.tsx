@@ -162,7 +162,7 @@ export default function ReviewStep({savedPlay,session,action,identity,ctx,rows,r
     {section(6,"Equipment",<>
       {sourceGear.filter(g=>g.items.some(i=>!savedPlay?.removed.includes(i.id))).map(g=><div key={g.label}><h3>{g.label}</h3>{<ul className="gear-list">{g.items.filter(i=>!savedPlay?.removed.includes(i.id)).map(item=><li key={item.id}>{item.name}{equipped(item.id)}</li>)}</ul>}</div>)}
 
-      {inventory?.items.filter(i=>!savedPlay?.removed.includes(i.id)).map(i=><article key={i.id} className="custom-gear">{i.image&&<img src={i.image} alt=""/>}<div><small>{i.type}</small><strong>{i.name}{equipped(i.id)}</strong><p>{i.description}</p></div></article>)}
+      {inventory?.items.filter(i=>!savedPlay?.removed.includes(i.id)).map(i=><article key={i.id} className="custom-gear">{i.image&&<img src={i.image} alt=""/>}<div><small>{i.type}</small><strong>{i.quantity&&i.quantity>1?i.quantity+" × ":""}{i.name}{equipped(i.id)}</strong><p>{i.description}</p></div></article>)}
     </>)}
     {(!!groups.length||!!itemCasting.length)&&section(8,"Spells",<>
       {itemCasting.map(r=><div key={r.item.id}><h3>{r.item.name}</h3>{itemSpells(r).map(s=><p key={s.name}>{s.name} · {s.cost?Math.max(0,s.limit-(savedPlay?.spent[s.key]??0))+" / "+s.limit+" remaining":"At will"}</p>)}</div>)}

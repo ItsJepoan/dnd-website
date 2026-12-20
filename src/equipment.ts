@@ -2,8 +2,8 @@ import {resolveWeapons} from "./weapons.ts";
 import type {Article,Row} from "./Compendium";
 import {artisan,instruments} from "./classRules.ts";
 
-export type CustomItem={id:string;name:string;image:string;type:string;description:string;magicId?:string;edition?:number;active?:boolean;variant?:string;grants?:string[]};
-export type Inventory={kitMagic?:Record<string,Pick<CustomItem,"active"|"variant"|"grants">>;armor?:string;shield?:string;items:CustomItem[];classId?:string;picks:Record<string,string>};
+export type CustomItem={quantity?:number;id:string;name:string;image:string;type:string;description:string;magicId?:string;edition?:number;active?:boolean;variant?:string;grants?:string[]};
+export type Inventory={kitMagic?:Record<string,Partial<Pick<CustomItem,"active"|"variant"|"grants"|"type">>>;armor?:string;shield?:string;items:CustomItem[];classId?:string;picks:Record<string,string>};
 type Picks=Record<string,string>;
 type Choice={key:string;label:string;options:string[]};
 export function kit(article?:Article){
@@ -78,7 +78,7 @@ function backgroundItems(row:Row,text:string,picks:Picks){
       return item.replace("Crystal or Wand",picks["Arcane focus0"]||"Crystal or Wand");
     });
   }
-  const items=splitItems(text.replace("a dice set, playing card set, or Three Dragon Ante set","Gaming set")
+  const items=splitItems(text.replace(/a bottle of sweet, red juice/i,"a bottle of sweet red juice").replace("a dice set, playing card set, or Three Dragon Ante set","Gaming set")
     .replace("a cast-off military jacket, cap, or scarf","Military clothing")
     .replace("a signet, banner, or seal","a signet / banner / seal"));
   positions[row.name]?.forEach((at,i)=>{

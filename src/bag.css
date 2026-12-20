@@ -1,0 +1,79 @@
+.bag,.action-group,.turn-steps>div{background:linear-gradient(130deg,#241e1b,#151315);border:1px solid #5b4530;border-radius:.85rem;padding:.8rem;min-width:0}
+.bag{background:radial-gradient(ellipse at top,#402d21,transparent 55%),#191413;box-shadow:inset 0 0 0 4px #221a16;outline:1px dashed #856443;outline-offset:-7px;padding:1.05rem}
+.bag-top,.bag summary,.coin-strip,.turn-links button,.turn .class-bar button{display:flex;align-items:center;gap:.55rem}
+.bag-top{font:600 1.25rem Georgia;color:#ffdea4;margin:.25rem 0 .75rem}
+.bag-top small,.bag summary svg:last-child,.pocket>summary small{margin-left:auto}
+.bag summary{cursor:pointer;list-style:none;padding:.55rem .7rem;line-height:1.35}
+.bag summary::-webkit-details-marker{display:none}
+.bag details[open]>summary>svg:last-child{transform:rotate(180deg)}
+.playing .bag details:is(.pocket,.wallet){border:1px solid #604832;border-radius:.55rem;margin:.5rem 0;background:#171516}
+.bag .pocket>summary,.bag .wallet>summary{color:#f7d097;background:#33271e;border-radius:.5rem;font-weight:600}
+.bag .pocket>summary svg:last-child{margin-left:0}
+.playing .bag details.bag-item{border:0;border-top:1px solid #372f2b;margin:0;border-radius:0;background:none}
+.bag .bag-item>summary{padding:.49rem .75rem;font-size:.92rem;color:var(--rarity,#ede2d5);font-weight:500}
+.bag .bag-item>summary span{flex:1}
+.bag .bag-item>summary small{color:inherit}
+.bag .bag-item[data-rarity]>summary{box-shadow:inset 3px 0 var(--rarity,#daae83);background:color-mix(in srgb,var(--rarity,#daae83) 6%,transparent)}
+.bag .bag-item>summary:hover{background:#ffffff0b}
+.bag .play-row{margin:.25rem;border:none}
+.bag .bag-info{display:grid;flex-basis:100%!important;gap:.25rem}
+.bag-info dl{display:flex;flex-wrap:wrap;gap:.4rem 1rem;font-size:.87rem}
+.bag-info dt{font-size:.77rem;color:#c6a575}
+.item-table{overflow:auto}
+.item-table td{padding:.3rem;border:1px solid #594736}
+.coin-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.3rem;margin-bottom:1rem}
+.coin-strip span{display:grid;text-align:center;border:1px solid #746044;padding:.38rem 0;border-radius:.5rem;background:#1f1916;color:#e4e6f4;font-size:.74rem;letter-spacing:.04em}
+.coin-strip b{font-size:1.1rem}
+.coin-strip span:nth-child(4){color:#ffd468}
+.coin-strip span:nth-child(3){color:#c8d9ad}
+.coin-strip span:nth-child(2){color:#b4c6de}
+.coin-strip span:nth-child(1){color:#f2a271}
+.turn-steps,.turn-links,.custom-action,.play-buttons.attack-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.6rem;align-items:stretch}
+.turn-steps>div{font-weight:600;color:#ffe0ae}
+.turn-steps svg{margin-bottom:.55rem;color:#efb864}
+.turn-steps small,.attack-grid small{display:block;font-weight:400;margin-top:.25rem;line-height:1.45}
+.basic-line{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem;border-top:1px solid #43372f;padding:.6rem 0}
+.basic-line strong{flex:0 0 12rem;font-size:.87rem}
+.basic-line .play-buttons{flex:1 1 17rem}
+.turn .action-group h2{margin-bottom:.55rem}
+.turn .attack-grid{margin-top:.7rem}
+.turn .custom-action{align-items:end;padding:.8rem;background:#141315;border-radius:.6rem}
+.custom-action label{font-size:.84rem;color:#f6cb90;display:grid;gap:.3rem}
+.turn .custom-action :is(input,select){min-width:0;width:100%;padding:.55rem;background:#211d1e;border:1px solid #625344;border-radius:.45rem;color:#fff4db}
+@media(max-width:550px){.turn-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.bag .bag-item>summary{flex-wrap:wrap}.bag .bag-item>summary span{min-width:6rem}}
+
+.turn .use-count {color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+.turn button.refund {padding-inline:.75rem;font-size:1.1rem}
+.turn button.refund:disabled {opacity:.4}
+.turn .attack-grid>div {min-width:0}
+.turn .attack-grid>div button {width:100%}
+.turn .attack-grid>div summary {cursor:pointer;font-size:.85rem;margin:.5rem 0}
+
+
+.playing .coin-strip span>div{display:flex;justify-content:center;flex-wrap:wrap;gap:2px;margin-top:.3rem}
+.playing .coin-strip span button{min-width:0;padding:.15rem;width:min(45%,2rem);min-height:2rem;font-size:1.1rem}
+.turn .attack-grid>div details>summary{display:flex;align-items:center;justify-content:space-between;font-size:1rem;color:#ffe1ab;list-style:none;padding:.55rem;gap:.45rem;margin:0}
+.turn .attack-grid>div summary::after{content:"›";font-size:1.5rem;color:#f6bb5c}
+.turn .attack-grid>div details[open]>summary::after{transform:rotate(90deg)}
+.turn .attack-grid>div details{border:1px solid #674d34;border-radius:.55rem;background:#231d19;padding:.35rem;overflow-wrap:anywhere}
+.turn .attack-grid>div details p{white-space:pre-line;font-size:.9rem}
+.camp form.play-buttons label{max-width:9rem}
+
+
+.turn .action-description summary::before{content:"›";display:inline-block;margin-right:.55rem;color:#f6bb5c}
+.turn .action-description[open] summary::before{transform:rotate(90deg)}
+.turn .action-description summary{list-style:none}
+
+
+.play-controls .inventory-tools>button,.gear-actions>button{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;line-height:1.35;white-space:nowrap}
+.inventory-tools>button svg,.gear-actions>button svg{flex:none;margin:0}
+.inventory-line{position:relative}
+.inventory-line>.bag-item>summary{min-height:2.8rem;padding-right:3rem}
+.playing .inventory-line>.discard{position:absolute;right:.35rem;top:.3rem;display:grid;place-items:center;padding:0;width:2.15rem;height:2.15rem;background:transparent;color:#ceaa94;border-color:transparent}
+.playing .inventory-line>.discard:hover{color:#ffac98;background:#592f27;border-color:#98584a}
+.inventory-line summary b{color:#f3be75;font-variant-numeric:tabular-nums}
+.pack-contents{padding:.75rem;background:#1a1613;border-radius:.55rem}
+.pack-contents form{display:flex;align-items:center;gap:.4rem;border-top:1px solid #44362c;padding:.45rem 0;flex-wrap:wrap}
+.pack-contents form span{flex:1 1 7rem;overflow-wrap:anywhere}
+.playing .pack-contents form input[type=number]{width:4rem;padding:.4rem}
+.playing .pack-contents form button{padding:.4rem .6rem}

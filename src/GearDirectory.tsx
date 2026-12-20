@@ -1,3 +1,7 @@
+import {Quantity} from "./Quantity";
+import {validQuantity} from "./bagRules";
+import {stack,inventoryStats} from "./bagRules";
+import {CategoryIcon} from "./CategoryIcon";
 import {useState} from "react";
 import {Link,useSearchParams} from "react-router";
 import {ChevronDown,Plus,Search} from "lucide-react";
@@ -10,10 +14,12 @@ type Gear={id:string;name:string;category:string;group:string;source:string;guid
   stats:Record<string,string>;notes:string[];table?:string[][]};
 type PickItem=(item:CustomItem)=>void;
 
-function toInventory(item:Gear):CustomItem{
-  const {name,group,category,stats,notes,table}=item;
+function toInventory(item:Gear,quantity:number):CustomItem{
+  const {group,category,notes,table}=item;
+  const name=stack(item.name).label;
+  const stats=inventoryStats(item,quantity);
   const type=category==="Armor"?name==="Halfplate"?"Half Plate":name:group;
-  return {id:"",image:"",name,type,description:[
+  return {id:"",image:"",name,type,quantity,description:[
     ...Object.entries(stats).map(([label,value])=>label+": "+value),
     ...notes,...(table??[]).map(row=>row.join(" · ")),item.source
   ].join("\n")};
@@ -21,11 +27,13 @@ function toInventory(item:Gear):CustomItem{
 
 function GearRow({item,pick}:{item:Gear;pick?:PickItem}){
   const [open,setOpen]=useState(false);
-  const {stats,notes,table}=item;
+  const [amount,change]=useState("1");
+  const {notes,table}=item;
+  const stats=pick?inventoryStats(item,validQuantity(amount)?Number(amount):1):item.stats;
   const price=stats.Cost||stats.Value||stats["Price per Dose"];
   return <details className="gear-entry" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>
-      <span>{item.name}</span>
+      <span>{pick?stack(item.name).label:item.name}</span>
       <small>{[stats.Roll,stats.Damage,stats["Armor Class (AC)"],price,stats.Weight].filter(v=>v&&v!=="-").join("  ·  ")}</small>
       <ChevronDown size={16}/>
     </summary>
@@ -37,7 +45,8 @@ function GearRow({item,pick}:{item:Gear;pick?:PickItem}){
         <tbody>{table.slice(1).map((row,i)=><tr key={i}>{row.map((cell,j)=><td key={j}>{cell}</td>)}</tr>)}</tbody>
       </table>}
       <small>{item.source}</small>
-      {pick&&!item.guide&&<button className="action" onClick={()=>pick(toInventory(item))}><Plus size={16}/>Add to inventory</button>}
+      {pick&&!item.guide&&<div className="gear-years"><Quantity value={amount} change={change}/>
+        <button className="action" disabled={!validQuantity(amount)} onClick={()=>pick(toInventory(item,Number(amount)))}><Plus size={16}/>Add to inventory</button></div>}
     </div>}
   </details>;
 }
@@ -80,7 +89,7 @@ function Directory({year,pick}:{year:number;pick?:PickItem}){
     {!matches.length&&<p>No matching entries.</p>}
     <div key={JSON.stringify([category,group,!!query])}>
       {[...sections].map(([heading,groups])=><section key={heading} className="gear-category">
-        <h2>{heading}</h2>
+        <h2 className="gear-title"><CategoryIcon category={heading}/>{heading}</h2>
         {[...groups].map(([title,rows])=><GearGroup key={title} title={title} rows={rows} pick={pick} expanded={!compact||!!group}/>)}
       </section>)}
     </div>

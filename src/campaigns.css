@@ -102,3 +102,5 @@
 .invite-row {display:grid;grid-template-columns:34px minmax(0,1fr) auto;align-items:center;gap:.75rem;padding:.45rem 0;min-height:3.4rem}
 .invite-row+.invite-row {border-top:1px solid #41383a}
 .invite-row button:hover {text-decoration:underline}
+.dmpc-row .dmpc-visibility{display:inline-flex;align-items:center;gap:.45rem;border:1px solid #66503a;border-radius:.5rem;padding:.4rem .7rem}
+.dmpc-row>button:last-child{color:#eda59b}

@@ -3,6 +3,7 @@ import {FlameKindling,Moon,Dices} from "lucide-react";
 import type {SheetProps} from "./PlaySheet";
 import {Overlay} from "./CreatorDialog";
 import {fresh,note,roll,type Trait} from "./playRules";
+import {restRecharge,itemSpells} from "./magicRules";
 import {hitDice,preparations,recover,spendDie} from "./restRules";
 import {spellPlan} from "./spellRules";
 import {SpellPicker,SpellDetails} from "./MagicSteps";
@@ -19,13 +20,19 @@ export function Rest({magic,session,hp,ctx,list,close,mods,book,spells}:Props){
   const [draft,setDraft]=useState(book);
   const [preview,inspect]=useState<Row>();
   const modern=ctx.base.row.edition===2024;
+  const [manual,setManual]=useState(false);
+  const [counts,setCounts]=useState<Record<string,number>>({});
   const dice=hitDice(hp,p);
   const result=recover(hp,p,list,modern,long,priority);
-  if(long)for(const {data,item} of magic){
-    const key="item:"+item.id;
-    if(data.name==="Hat of Wizardry"&&result.next.spent[key]){
+  for(const relic of magic){
+    const {data,item}=relic;
+    if(!restRecharge(data,long))continue;
+    const pool="item:"+item.id;
+    for(const key of new Set([pool,...itemSpells(relic).map(s=>s.key)])){
+      const count=result.next.spent[key];
+      if(!count)continue;
       delete result.next.spent[key];
-      result.lines.push("Hat of Wizardry · restored cantrip attempt");
+      result.lines.push(data.name+(key===pool?"":" · "+key.slice(pool.length+1))+" · +"+count);
     }
   }
   const title=long?"Long rest":"Short rest";
@@ -41,9 +48,20 @@ export function Rest({magic,session,hp,ctx,list,close,mods,book,spells}:Props){
     const log=[title,...result.lines].join(" · ");
     if(await session.save({play:note(result.next,log)}))setSummary(result.lines);
   }
-  async function rollDie(size:number){
-    const value=spendDie(hp,p,modern,size,roll(size));
-    if(value&&await session.save({play:note(value.next,value.line)}))setSummary(lines=>[...lines??[],value.line]);
+  async function spendDice(size:number,count:number,form:FormData){
+    let next=p;
+    const entries:string[]=[];
+    for(let i=0;i<count&&next.damage;i++){
+      const n=manual?Number(form.get("die"+i)):roll(size);
+      const value=spendDie(hp,next,modern,size,n);
+      if(!value)return;
+      next=value.next;
+      entries.push(value.line);
+    }
+    if(entries.length&&await session.save({play:note(next,entries.join(" · "))})){
+      setSummary(lines=>[...lines??[],...entries]);
+      setCounts({});
+    }
   }
   async function prepare(){
     const edition=ctx.catalog[0]?.edition===2014?2014:2024;
@@ -65,7 +83,7 @@ export function Rest({magic,session,hp,ctx,list,close,mods,book,spells}:Props){
       <div className="camp-values"><span>HP <b>{hp.total?(hp.total-p.damage)+" / "+hp.total:"—"}</b></span>
         {dice.map(d=><span key={d.key}>d{d.size} <b>{d.left} / {d.total}</b></span>)}</div>
       {!summary&&<>
-        <p>{long?"Recover hit points and "+(modern?"all spent Hit Dice.":"up to "+Math.max(1,Math.floor(hp.levels.length/2))+" spent Hit Dice."):"Finish your short rest to spend Hit Dice one at a time for healing."}</p>
+        <p>{long?"Recover hit points and "+(modern?"all spent Hit Dice.":"up to "+Math.max(1,Math.floor(hp.levels.length/2))+" spent Hit Dice."):"Finish your short rest to spend Hit Dice for healing. Stop automatically at full HP."}</p>
         {long&&!!original.length&&<p>You can change prepared spells after resting.</p>}
         {long&&!modern&&dice.filter(d=>d.used).length>1&&<label>Recover first <select value={priority??""} onChange={e=>setPriority(Number(e.target.value))}>
           {dice.filter(d=>d.used).map(d=><option key={d.key} value={d.size}>d{d.size}</option>)}
@@ -76,7 +94,17 @@ export function Rest({magic,session,hp,ctx,list,close,mods,book,spells}:Props){
       {!summary?<button className="camp-finish" onClick={finish}>Finish {title.toLowerCase()}</button>:!long?<>
         <h3>Spend Hit Dice</h3>
         <p>{!hp.total?"Complete hit points in the builder first.":!p.damage?"You’re at full health.":dice.some(d=>d.left)?"Each roll adds your Constitution modifier.":"No Hit Dice left."}</p>
-        <div className="play-buttons">{dice.map(d=><button key={d.key} disabled={!d.left||!p.damage||!hp.total} onClick={()=>rollDie(d.size)}><Dices size={16}/> Roll d{d.size}</button>)}</div>
+        <div className="play-buttons"><button aria-pressed={!manual} onClick={()=>setManual(false)}>Roll</button>
+          <button aria-pressed={manual} onClick={()=>setManual(true)}>Manual</button></div>
+        {dice.filter(d=>d.left).map(d=>{
+          const count=Math.min(d.left,counts[d.key]??1);
+          return <form className="play-buttons" key={d.key+d.left} onSubmit={e=>{e.preventDefault();void spendDice(d.size,count,new FormData(e.currentTarget))}}>
+            <label>Number of d{d.size}<select value={count} onChange={e=>setCounts({...counts,[d.key]:Number(e.target.value)})}>
+              {Array.from({length:d.left},(_,i)=><option key={i}>{i+1}</option>)}</select></label>
+            {manual&&Array.from({length:count},(_,i)=><label key={i}>Die {i+1}<input required type="number" min={1} max={d.size} name={"die"+i}/></label>)}
+            <button disabled={!p.damage||!hp.total}><Dices size={16}/> {manual?"Apply":"Roll"} {count}d{d.size}</button>
+          </form>
+        })}
       </>:!!original.length&&!editing&&!prepared?<button onClick={()=>{setDraft(book);edit(true)}}>Change prepared spells</button>:null}
       {editing&&<div className="magic">
         {options.map(({name,pool,single})=><section key={pool.key}>

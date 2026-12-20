@@ -47,7 +47,7 @@ export function recover(hp:HP,p:Play,list:Trait[],modern:boolean,long:boolean,pr
     const label=trait?.name??(pact?"Pact Magic · level "+key.slice(5):
       key.startsWith("slot:")?"Level "+key.slice(5)+" spell slots":
       key.replace(/^custom:[^:]+:|^spell:(?:Signature Spells:)?|^.*feature:/,""));
-    const cap=p.limits[key]??trait?.limit;
+    const cap=trait?.limit??p.limits[key];
     if(cap!==0)lines.push(label+" · +"+Math.min(cap??restored,restored));
   }
   const expired=p.effects?.filter(e=>expiresAtRest(e,long))??[];

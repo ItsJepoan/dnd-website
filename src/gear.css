@@ -60,3 +60,14 @@
 .magic-controls form,.play-row form {display:flex;align-items:center;flex-wrap:wrap;gap:.45rem}
 .magic-controls :is(input,select),.play-row form select {min-width:0;max-width:100%}
 .magic-controls summary {cursor:pointer;color:#f6cb86}
+.gear-category h2.gear-title{display:flex;align-items:center;gap:.55rem}
+[data-rarity="Common"]{--rarity:#c2c3cc}
+[data-rarity="Uncommon"]{--rarity:#6fdf9f}
+[data-rarity="Rare"]{--rarity:#74b7ff}
+[data-rarity="Very Rare"]{--rarity:#ce98ff}
+[data-rarity="Legendary"]{--rarity:#ffce55}
+[data-rarity="Artifact"]{--rarity:#ff7878}
+
+.gear-detail .gear-years{margin:.8rem 0 0;flex-wrap:wrap}
+.gear-years .gear-quantity{display:inline-flex;gap:.55rem;align-items:center;color:#eed5ae}
+.gear-years .gear-quantity input{width:7rem;max-width:100%;padding:.55rem .65rem;background:#1a1718;color:#fff3dc;border:1px solid #755534;border-radius:.45rem}

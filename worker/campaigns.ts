@@ -24,6 +24,9 @@ const action=z.discriminatedUnion("type",[
   z.object({type:z.literal("request"),name:z.string().trim().min(1).max(150)}),
   z.object({type:z.literal("respond"),sender:id,accept:z.boolean()}),
   z.object({type:z.literal("create"),name:z.string().trim().min(1).max(100),description:z.string().trim().max(4000)}),
+  z.object({type:z.literal("addDMPC"),campaign:id,sheet:id,builder:z.boolean()}),
+  z.object({type:z.literal("showDMPC"),campaign:id,entry:id,visible:z.boolean()}),
+  z.object({type:z.literal("removeDMPC"),campaign:id,entry:id}),
   z.object({type:z.literal("invite"),campaign:id,friend:id}),
   z.object({type:z.literal("decline"),campaign:id}),
   z.object({type:z.literal("join"),campaign:id,sheet:id,builder:z.boolean()}),
@@ -159,6 +162,21 @@ social.post("/action",async c=>{
         .bind(campaign,a.name,a.description,Date.now(),me).run();
       return result.meta.changes?c.json({campaign}):c.json({error:"The DM perk is required."},403);
     }
+    case "addDMPC":
+      statement=db.prepare(`INSERT OR IGNORE INTO campaign_dmpc(id,campaign_id,sheet,builder)
+        SELECT ?1,c.id,?2,?3 FROM campaign c WHERE c.id=?4 AND c.dm=?5 AND
+        ((?3=1 AND EXISTS(SELECT 1 FROM builder_sheet WHERE user_id=c.dm AND id=?2 AND unfinished=0 AND dead=0))
+        OR (?3=0 AND EXISTS(SELECT 1 FROM character WHERE user_id=c.dm AND id=?2 AND creation_status='completed')))`)
+        .bind(crypto.randomUUID(),a.sheet,Number(a.builder),a.campaign,me);
+      break;
+    case "showDMPC":
+    case "removeDMPC":{
+      const command=a.type==="removeDMPC"?"DELETE FROM campaign_dmpc":
+        "UPDATE campaign_dmpc SET visible="+Number(a.visible);
+      statement=db.prepare(command+` WHERE id=? AND campaign_id=? AND campaign_id IN
+        (SELECT id FROM campaign WHERE dm=?)`).bind(a.entry,a.campaign,me);
+      break;
+    }
     case "invite":
       statement=db.prepare(`INSERT OR IGNORE INTO party_member(campaign_id,player)
         SELECT c.id,u.id FROM campaign c JOIN user u ON u.id=?1
@@ -198,7 +216,18 @@ social.get("/party/:id",async c=>{
     LEFT JOIN character l ON m.builder=0 AND l.id=m.sheet AND l.user_id=u.id
     WHERE m.campaign_id=?2 AND (m.joined=1 OR ?3=1) ORDER BY m.joined DESC,u.name COLLATE NOCASE`)
     .bind(me,campaign,access.owner).all();
-  return c.json(party.results);
+  // Only the owner receives sheet identifiers. Players see revealed characters only.
+  const companions=await db.prepare(`SELECT d.id,1 AS dmpc,d.visible,
+      coalesce(b.name,l.name) AS hero,coalesce(b.level,l.level) AS level,coalesce(b.dead,0) AS dead,
+      CASE WHEN c.dm=?1 THEN d.sheet END AS ownSheet,
+      CASE WHEN c.dm=?1 THEN d.builder END AS builder
+    FROM campaign_dmpc d JOIN campaign c ON c.id=d.campaign_id
+    LEFT JOIN builder_sheet b ON d.builder=1 AND b.user_id=c.dm AND b.id=d.sheet
+    LEFT JOIN character l ON d.builder=0 AND l.user_id=c.dm AND l.id=d.sheet
+    WHERE c.id=?2 AND (c.dm=?1 OR (d.visible=1 AND EXISTS(
+      SELECT 1 FROM party_member WHERE campaign_id=c.id AND player=?1 AND joined=1)))
+    ORDER BY hero COLLATE NOCASE`).bind(me,campaign).all();
+  return c.json([...party.results,...companions.results]);
 });
 
 social.get("/party/:id/sheet/:player",async c=>{
