@@ -1,3 +1,4 @@
+import {featureDescriptions} from "./featureDescriptions.ts";
 import {fixedSkills,grantedSkills} from "./proficiencies.ts";
 import {weaponNames} from "./weapons.ts";
 import {gains,keyName} from "./multiclass.ts";
@@ -141,7 +142,7 @@ export function classPlan(row:Row,article:Article,rows:Row[],draft:ClassDraft,ru
         const caster=blocks.some(b=>/^(Spellcasting|Pact Magic)$/.test(b.title)&&b.levels[0]<=level);
         const style=modern&&blocks.some(b=>b.title==="Fighting Style"&&b.levels[0]<=level);
         const pool=feats.filter(f=>eligible(f,at[level-1]??level,prior,facts,caster,style));
-        const choice=add("Improvement or feat",[{id:"asi",name:"Ability Score Improvement"},...pool.sort((a,b)=>Number(b.topic==="Epic boon")-Number(a.topic==="Epic boon"))]);
+        const choice=add("Improvement or feat",[{id:"asi",name:"Ability Score Improvement",detail:"Increase one score by 2 or two different scores by 1, up to 20."},...pool.sort((a,b)=>Number(b.topic==="Epic boon")-Number(a.topic==="Epic boon"))]);
         if(choice?.id==="asi"){
           const mode=add("Increase",options(["One ability by 2","Two abilities by 1"]));
           if(mode)multiple(add,"Ability",mode.name.startsWith("One")?1:2,abilities);
@@ -176,7 +177,7 @@ export function classPlan(row:Row,article:Article,rows:Row[],draft:ClassDraft,ru
         const style=styles.find(s=>s.id===picks[level+":"+title]);
         if(style)prior.push(style.name);
       }
-      if(title==="Metamagic")multiple(add,"Metamagic",modern||level===3?2:1,["Careful","Distant","Empowered","Extended","Heightened","Quickened","Seeking","Subtle","Transmuted","Twinned"].map(s=>s+" Spell"),metamagic);
+      if(title==="Metamagic")multiple(add,"Metamagic",modern||level===3?2:1,modern&&article.choices?article.choices.items.map(o=>o.name):["Careful","Distant","Empowered","Extended","Heightened","Quickened","Seeking","Subtle","Transmuted","Twinned"].map(s=>s+" Spell"),metamagic);
     }
     if(name==="Blood Hunter"&&value(level,"Blood Curses Known")>value(level-1,"Blood Curses Known")){
       multiple(feature(level,"Blood Curse"),"Curse",1,["Anxious","Binding","Bloated Agony","Exposure","Eyeless","Fallen Puppet","Marked","Muddled Mind"],curses);
@@ -196,23 +197,13 @@ export function classPlan(row:Row,article:Article,rows:Row[],draft:ClassDraft,ru
       const column=modern?"Eldritch Invocations":"Invocations Known";
       const increase=value(level,column)-value(level-1,column);
       if(increase>0){
-        const pool=modern?[
-          "Armor of Shadows","Eldritch Mind","Pact of the Blade","Pact of the Chain","Pact of the Tome",
-          ...(level>=2?["Agonizing Blast","Devil’s Sight","Eldritch Spear","Fiendish Vigor","Lessons of the First Ones","Mask of Many Faces","Misty Visions","Otherworldly Leap","Repelling Blast"]:[]),
-          ...(level>=5?["Ascendant Step","Gaze of Two Minds","Gift of the Depths","Master of Myriad Forms","One with Shadows"]:[]),
-          ...(level>=7?["Whispers of the Grave"]:[]),
-          ...(level>=9?["Visions of Distant Realms"]:[]),
-          ...(level>=15?["Witch Sight"]:[])
-        ]:article.choices?.items.filter(o=>o.level<=level&&(!rules.noUA||!o.ua)).map(o=>o.name)??[];
+        const pool=article.choices?.items.filter(o=>o.level<=level&&(!rules.noUA||!o.ua))??[];
         const add=feature(level,"Invocation choices");
         for(let i=1;i<=increase;i++){
-          const choices=[...pool];
-          if(modern&&level>=5){
-            if(invocations.includes("Pact of the Blade"))choices.push("Eldritch Smite","Thirsting Blade",...level>=9?["Lifedrinker"]:[]);
-            if(invocations.includes("Pact of the Chain"))choices.push("Investment of the Chain Master");
-            if(invocations.includes("Pact of the Tome"))choices.push("Gift of the Protectors");
-            if(level>=12&&invocations.includes("Thirsting Blade"))choices.push("Devouring Blade");
-          }
+          const choices=pool.filter(o=>{
+            const required=modern&&o.prerequisite?.match(/, (.+) Invocation$/)?.[1];
+            return !required||invocations.includes(required);
+          }).map(o=>o.name);
           const selected=add("Invocation "+i,options([...new Set(choices)].filter(s=>!invocations.includes(s)).sort()));
           if(selected)invocations.push(selected.name);
         }
@@ -220,15 +211,26 @@ export function classPlan(row:Row,article:Article,rows:Row[],draft:ClassDraft,ru
     }
     const total=value(level,"Weapon Mastery")||(modern&&["Paladin","Ranger","Rogue"].includes(name)?2:0);
     if(total>mastery){
-      const pool=name==="Rogue"?[...weaponNames("simple"),"Rapier","Scimitar","Shortsword","Whip","Hand Crossbow"]:weaponNames();
+      const pool=name==="Rogue"?[...weaponNames("simple","",modern?2024:2014),"Rapier","Scimitar","Shortsword","Whip","Hand Crossbow"]:weaponNames("","",modern?2024:2014);
       multiple(feature(level,"Mastery choices"),"Mastery",total-mastery,pool.sort(),mastered);
       mastery=total;
     }
   }
-  if(article.choices){
-    const details=new Map(article.choices.items.map(item=>[item.name,item.text.join(" ")]));
+  const details=featureDescriptions(name,modern,article);
+  for(const f of features)for(const field of f.fields){
+    if(field.label.startsWith("Plan "))field.options=field.options.map(o=>{
+      const category=o.name.split(" that isn’t ")[0];
+      return category===o.name?o:{...o,name:category,detail:o.name};
+    });
+    if(/^Favored (enemy|terrain) /.test(field.label)&&f.body)field.options=field.options.map(o=>({...o,detail:f.body}));
+    if(field.label==="Hemocraft ability")field.options=field.options.map(o=>({...o,detail:"Use "+o.name.split(" ")[0]+" for Hemocraft saving throw DCs and features."+ (o.name.startsWith("Wisdom")?" Requires DM permission.":"")}));
+  }
+  if(details.size){
+    for(const f of features)if(f.name==="Metamagic"&&details.has("Careful Spell"))f.body=f.body.split("\nCareful Spell. ")[0];
     for(const feature of features)for(const field of feature.fields){
-      field.options=field.options.map(o=>details.has(o.name)?{...o,detail:details.get(o.name)}:o);
+      field.options=field.options.map(o=>!o.title&&details.has(o.name)?{...o,detail:details.get(o.name)}:o);
+      const names=new Set(field.options.filter(o=>o.detail).map(o=>o.name));
+      feature.body=feature.body.split("\n").filter(line=>!names.has(line.split(". ")[0].replace(/ \([A-Z]+\)$/,""))).join("\n");
     }
   }
   return {features,picks,trained,expert};

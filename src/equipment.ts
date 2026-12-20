@@ -2,8 +2,8 @@ import {resolveWeapons} from "./weapons.ts";
 import type {Article,Row} from "./Compendium";
 import {artisan,instruments} from "./classRules.ts";
 
-export type CustomItem={id:string;name:string;image:string;type:string;description:string};
-export type Inventory={armor?:string;shield?:string;items:CustomItem[];classId?:string;picks:Record<string,string>};
+export type CustomItem={id:string;name:string;image:string;type:string;description:string;magicId?:string;edition?:number;active?:boolean;variant?:string;grants?:string[]};
+export type Inventory={kitMagic?:Record<string,Pick<CustomItem,"active"|"variant"|"grants">>;armor?:string;shield?:string;items:CustomItem[];classId?:string;picks:Record<string,string>};
 type Picks=Record<string,string>;
 type Choice={key:string;label:string;options:string[]};
 export function kit(article?:Article){
@@ -15,7 +15,7 @@ function splitItems(text:string){
   return text.split(/(?:,\s*(?:and\s+)?|\s+and\s+(?=\d+ GP\b))(?![^()]*\))/i)
     .map(item=>item.trim().replace(/\.$/,"")).filter(Boolean);
 }
-export function classEquipment(text:string,picks:Picks,training:Picks){
+export function classEquipment(text:string,picks:Picks,training:Picks,edition=2014){
   const choices:Choice[]=[];
   const items:string[]=[];
   function choose(key:string,label:string,options:string[]){
@@ -32,7 +32,7 @@ export function classEquipment(text:string,picks:Picks,training:Picks){
   for(const [i,line] of lines.entries()){
     function addItems(parts:string[]){
       items.push(...resolveWeapons(parts,(label,options)=>
-        choose("weapon:"+i+":"+label,label.replace(/\d+$/,String(++weaponNumber)),options)));
+        choose("weapon:"+i+":"+label,label.replace(/\d+$/,String(++weaponNumber)),options),edition));
     }
     const packs=line.split(/\([ABC]\)\s+/).slice(1).map(l=>l.replace(/;\s*or\s*$|;\s*$/,"").trim());
     if(packs.length){
@@ -65,7 +65,7 @@ export function backgroundEquipment(row:Row,text:string,picks:Picks,add?:(label:
     add?.(label,options);
     const selected=picks[label+"0"];
     return options.includes(selected)?selected:"";
-  });
+  },row.edition);
 }
 function backgroundItems(row:Row,text:string,picks:Picks){
   const tool=picks["Tool proficiency0"]||picks["Gaming set0"];

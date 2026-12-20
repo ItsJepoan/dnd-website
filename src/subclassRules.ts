@@ -58,7 +58,10 @@ export function subclassPlan(row:Row,data:Article,level:number,rules:Rules,known
         const parts=line.match(/^([A-Z][\w '’()-]{1,39})\. (.+)$/);
         return parts?[{id:index+":"+parts[1],name:parts[1],detail:parts[2]}]:[];
       });
-      if(options.length>1)choose(name,options);
+      if(options.length>1){
+        choose(name,options);
+        feature.body=body.split("\n").filter(line=>!options.some(o=>line.startsWith(o.name+". "))).join("\n");
+      }
     }
     if(/^(Additional Magical Secrets|Magical Discoveries|Spellcasting|Pact Magic)$/.test(name))
       feature.body+="\nChoose spells and cantrips in Step 8.";
@@ -67,7 +70,7 @@ export function subclassPlan(row:Row,data:Article,level:number,rules:Rules,known
     const battle=row.name==="Battle Master", arcane=row.name==="Arcane Archer";
     const count=battle?3+2*[7,10,15].filter(l=>level>=l).length:arcane?2+[7,10,15,18].filter(l=>level>=l).length:1+[6,11,17].filter(l=>level>=l).length;
     const options=guide.items.filter(i=>i.level<=level&&(!rules.noUA||!i.ua)&&i.name!=="Elemental Attunement")
-      .map(i=>({id:i.name,name:i.name,detail:i.text.join(" ")}));
+      .map(i=>({id:i.name,name:i.name,detail:[i.prerequisite,i.ki!==undefined?i.ki+" ki":null,...i.text].filter(Boolean).join("\n")}));
     const fields:Feature["fields"]=[];
     for(let i=1;i<=count;i++){
       const key="guide:"+i;

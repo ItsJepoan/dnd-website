@@ -10,7 +10,7 @@ const links=[
   [Users,"My campaigns","/campaigns"],
   [BookOpen,"Character options","/compendium"],
   [Flame,"Find a spell","/compendium?section=Spells"],
-  [Backpack,"Browse equipment","/compendium?section=Equipment"]
+  [Backpack,"Browse equipment","/equipment"]
 ] as const;
 const intro="A personal D&D space for our table. Build a character using 2014 or 2024 rules, join friends in a campaign and keep your sheet handy during play.";
 

@@ -34,7 +34,10 @@ const reminders:Record<string,string>={
 export function effectText(e:Effect){
   if(e.other)return "Other target · No changes to your stats";
   const modern=e.edition===2024;
+  if(e.name.startsWith("Potion of Giant Strength · "))return "Minimum Strength "+e.name.slice(-2);
   switch(e.name){
+    case "Potion of Heroism":return "Bless · +1d4 to attack rolls and saving throws";
+    case "Potion of Animal Friendship":return "Cast Animal Friendship at will";
     case "Aid":return "+"+aidBonus([e])+" current and maximum HP";
     case "Barkskin":return "Minimum AC "+(modern?17:16);
     case "False Life":return "Temporary HP";

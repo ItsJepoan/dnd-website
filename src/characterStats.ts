@@ -42,16 +42,17 @@ export const armorTypes:Record<string,[number,number]>={
   padded:[11,10],leather:[11,10],"studded leather":[12,10],hide:[12,2],"chain shirt":[13,2],
   "scale mail":[14,2],breastplate:[14,2],"half plate":[15,2],"ring mail":[14,0],"chain mail":[16,0],splint:[17,0],plate:[18,0]
 };
+const wearableArmor:Record<string,[number,number]>={...armorTypes,spiked:[14,2],halfplate:[15,2]};
 export function wearable(id:string,name:string,type=""){
-  const clean=(v:string)=>v.toLowerCase().replace(/^(?:an? |the )/,"").replace(/ \(if proficient\)$/,"").replace(/ armou?r$/,"").trim();
-  const key=[clean(name),clean(type)].find(k=>Object.hasOwn(armorTypes,k)||/^(wooden )?shield$/.test(k));
+  const clean=(v:string)=>v.toLowerCase().replace(/^\+[123] |,? \+[123]$/g,"").replace(/^(?:sentinel shield|boomerang shield|arrow-catching shield|battering shield|pariah[’']s shield|shield of (?:expression|the tortoise|far sight|missile attraction))$/,"shield").replace(/^(?:an? |the )/,"").replace(/ \(if proficient\)$/,"").replace(/ armou?r$/,"").trim();
+  const key=[clean(name),clean(type)].find(k=>Object.hasOwn(wearableArmor,k)||/^(wooden )?shield$/.test(k));
   if(!key)return;
-  const [base,cap]=armorTypes[key]??[2,0];
+  const [base,cap]=wearableArmor[key]??[2,0];
   return {id,name,base,cap,slot:key.endsWith("shield")?"shield" as const:"armor" as const};
 }
 export function gearSources(ctx:SpellContext,inv?:Inventory){
   const {base,bg,background,training,race,parent}=ctx;
-  const cls=classEquipment(kit(base.data),inv?.classId===base.row.id?inv.picks:{},training.picks);
+  const cls=classEquipment(kit(base.data),inv?.classId===base.row.id?inv.picks:{},training.picks,base.row.edition);
   const groups=[
     {label:"Class",id:base.row.id,items:cls.items},
     {label:"Background",id:bg?.row.id,items:bg&&background?backgroundEquipment(bg.row,kit(bg.data),background.picks):[]},
@@ -59,7 +60,7 @@ export function gearSources(ctx:SpellContext,inv?:Inventory){
   ];
   return groups.map(g=>({...g,items:g.items.map((name,i)=>({name,id:g.id+":"+i+":"+name}))}));
 }
-export function defense(ctx:SpellContext,mods:Record<string,number|undefined>,inventory?:Inventory,removed:string[]=[],effects:import("./spellEffects.ts").Effect[]=[]){
+export function defense(ctx:SpellContext,mods:Record<string,number|undefined>,inventory?:Inventory,removed:string[]=[],effects:import("./spellEffects.ts").Effect[]=[],robe=false){
   const active=effects.filter(e=>!e.other);
   const items=[...gearSources(ctx,inventory).flatMap(g=>g.items),...inventory?.items??[]];
   const worn=items.filter(i=>!removed.includes(i.id)).flatMap(item=>wearable(item.id,item.name,"type" in item?String(item.type):"")??[]);
@@ -78,10 +79,11 @@ export function defense(ctx:SpellContext,mods:Record<string,number|undefined>,in
     candidates.push({value,text});
   }
   if(armor){
-    const limit=armor.cap===2&&feats.has("Medium Armor Master")?3:armor.cap;
+    const limit=armor.name==="Serpent Scale Armor"?10:armor.cap===2&&feats.has("Medium Armor Master")?3:armor.cap;
     formula(armor.name,armor.base,limit?{[limit===10?"DEX":"DEX (max "+limit+")"]:dex===undefined?undefined:Math.min(dex,limit)}:{});
   }else{
     formula("Unarmored",10,{DEX:dex});
+    if(robe)formula("Robe of the Archmagi",15,{DEX:dex});
     if(active.some(e=>e.name==="Mage Armor"))formula("Mage Armor (temporary)",13,{DEX:dex});
     let unarmored=false;
     for(const c of classes(ctx)){

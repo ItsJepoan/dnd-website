@@ -1,4 +1,4 @@
-import {GearDirectory} from "./GearDirectory";
+import {Navigate} from "react-router";
 import {inCatalogue} from "./raceRules";
 import {useRaceArticle} from "./useRaceArticle";
 import {OriginTable} from "./OriginDisplay";
@@ -222,17 +222,16 @@ function Page({row,rows}:{row:Row;rows:Row[]}){
 export default function Compendium(){
  const [params]=useSearchParams();
  const year=params.get("edition")==="2014"?2014:2024;
- const gear=params.get("section")==="Equipment";
+ if(params.get("section")==="Equipment")return <Navigate replace to={"/equipment?"+params.toString()}/>;
  const spells=params.get("section")==="Spells";
  return <main className="book">
    <small className="eyebrow">Fifth edition</small>
    <h1>Compendium</h1>
    <nav className="catalog-tabs" aria-label="Collections">
-     <Link aria-current={!gear&&!spells?"page":undefined} to={href(year)}>Character options</Link>
+     <Link aria-current={!spells?"page":undefined} to={href(year)}>Character options</Link>
      <Link aria-current={spells?"page":undefined} to={href(year,"Spells")}>Spells</Link>
-     <Link aria-current={gear?"page":undefined} to={"?section=Equipment&edition="+year}>Equipment &amp; items</Link>
    </nav>
-   {gear?<GearDirectory/>:<RulesDirectory/>}
+   <RulesDirectory/>
  </main>;
 }
 

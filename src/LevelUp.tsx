@@ -7,6 +7,7 @@ import type {Article} from "./Compendium";
 import {checks,healthPlan} from "./characterStats";
 import {totals} from "./abilityRules";
 import {fresh,note,roll} from "./playRules";
+import {FeatureText} from "./ClassInfo";
 import {TrainingChoices} from "./TrainingChoices";
 import {Spellbook} from "./MagicSteps";
 import {hasSpells,spellPlan,type SpellSource} from "./spellRules";
@@ -130,7 +131,7 @@ function Advance({base,count,ctx,rows,rules,session,hp,scores,book,close,builder
      if(count&&feature.level<=old&&!feature.fields.some(f=>!source.picks[f.key]))return null;
      return <div key={i}>
        <h3>Level {feature.level} · {feature.name}</h3>
-       {feature.body&&!feature.name.endsWith(" Subclass")&&<p>{feature.body}</p>}
+       {feature.body&&!feature.name.endsWith(" Subclass")&&<FeatureText text={feature.body}/>}
        <TrainingChoices fields={feature.fields} picks={source.picks} save={(key,value)=>{
          const picks={...source.picks,[key]:value};
          setTraining(special&&subId?{...training,specialization:{id:subId,picks}}:{...training,picks});

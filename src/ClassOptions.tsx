@@ -10,6 +10,7 @@ export type OptionGuide = {
     source?: string;
     prerequisite?: string;
     ua?: boolean;
+    cost?: string;
     ki?: number;
     spell?: string;
     text: string[];
@@ -45,6 +46,7 @@ export function ClassOptions({ guide, spellLink }: {
               {item.ki !== undefined && " · " + item.ki + " ki"}
             </summary>
             {item.source && <small>{item.source}</small>}
+            {item.cost && <p><strong>{item.cost}</strong></p>}
             {item.prerequisite && <p><strong>Requires</strong> {item.prerequisite}</p>}
             {item.text.map((line,i) => <p key={i}>{line}</p>)}
             {spell && <Link className="book-cross" to={spell}>View {item.spell} →</Link>}

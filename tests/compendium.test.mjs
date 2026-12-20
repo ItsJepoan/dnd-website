@@ -106,3 +106,49 @@ test("Builder sheets preserve large images, isolate owners and replace all previ
   assert.equal(remove.run("owner","id").changes,1);
   assert.equal(await readSheet(store,"owner","id"),null);
 });
+
+test("2014 equipment covers document sections and updates only the matching edition", async t=>{
+  const store=local(t,"content");
+  const {db}=store;
+  const items=db.prepare("SELECT name,data FROM entry WHERE id LIKE '2014:%' AND kind='Equipment'").all();
+  assert.equal(items.length,1005);
+  const counts={};
+  for(const row of items){
+    const data=JSON.parse(row.data);
+    assert.ok(row.name&&data.source&&data.group);
+    assert.equal(data.edition,2014);
+    counts[data.category]=(counts[data.category]??0)+1;
+  }
+  assert.deepEqual(counts,{"Adventuring Gear":101,Armor:14,Trinkets:685,Weapons:44,Firearms:13,
+    Explosives:7,Currency:80,Poisons:14,Tools:38,"Siege Equipment":9});
+  const get=id=>db.prepare("SELECT * FROM entry WHERE id=?").get(id);
+  const old=get("2024:greatsword");
+  const gear=id=>JSON.parse(get("2014:"+id).data);
+  assert.match(gear("trebuchet").notes.join(" "),/Trebuchet Stone/);
+  assert.equal(gear("thieves-tools").table[0][1],"DC");
+  assert.match(gear("assassins-blood").notes[0],/poison/i);
+  assert.equal(gear("rope-hemp-50-ft").stats.Cost,"1 gp");
+  const sword=get("2014:greatsword");
+  db.exec("UPDATE entry SET name='Stale' WHERE id='2014:greatsword'");
+  db.exec(readFileSync(new URL("../database/content/migrations/0020_equipment_2014.sql",import.meta.url),"utf8"));
+  assert.deepEqual(get("2014:greatsword"),sword);
+  assert.deepEqual(get("2024:greatsword"),old);
+  assert.equal((await catalog(store)).entries["2014:greatsword"],undefined);
+});
+
+test("2024 gear preserves starter kit references and isolates document equipment",async t=>{
+  const store=local(t,"content");
+  const rows=store.db.prepare("SELECT id,name,data FROM entry WHERE id LIKE '2024:%' AND kind IN ('Equipment','Gaming set')").all();
+  assert.equal(rows.length,373);
+  const items=Object.fromEntries(rows.map(r=>[r.id,JSON.parse(r.data)]));
+  assert.equal(items["2024:chain-mail"].ac,16);
+  assert.equal(items["2024:studded-leather"].dex,true);
+  assert.equal(items["2024:greatsword"].mastery,"Graze");
+  assert.equal(items["2024:arrow"].stats.Amount,"20");
+  assert.match(items["2024:alchemists-supplies"].notes.join(" "),/Craft:/);
+  assert.ok(items["2024:laser-rifle"].stats.Damage);
+  assert.equal(items["2024:trinket-00"].stats.Roll,"00");
+  const {entries}=await catalog(store);
+  assert.ok(entries["2024:arrow"]);
+  assert.equal(entries["2024:laser-rifle"],undefined);
+});

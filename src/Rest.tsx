@@ -9,7 +9,7 @@ import {SpellPicker,SpellDetails} from "./MagicSteps";
 import type {Row} from "./Compendium";
 
 type Props=SheetProps&{list:Trait[];close:()=>void};
-export function Rest({session,hp,ctx,list,close,mods,book,spells}:Props){
+export function Rest({magic,session,hp,ctx,list,close,mods,book,spells}:Props){
   const {state:p=fresh,saving,message}=session;
   const [long,setLong]=useState(false);
   const [summary,setSummary]=useState<string[]>();
@@ -21,6 +21,13 @@ export function Rest({session,hp,ctx,list,close,mods,book,spells}:Props){
   const modern=ctx.base.row.edition===2024;
   const dice=hitDice(hp,p);
   const result=recover(hp,p,list,modern,long,priority);
+  if(long)for(const {data,item} of magic){
+    const key="item:"+item.id;
+    if(data.name==="Hat of Wizardry"&&result.next.spent[key]){
+      delete result.next.spent[key];
+      result.lines.push("Hat of Wizardry · restored cantrip attempt");
+    }
+  }
   const title=long?"Long rest":"Short rest";
   const original=preparations(spells,modern);
   const options=editing?preparations(spellPlan(ctx,draft,mods),modern):original;

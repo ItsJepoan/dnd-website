@@ -13,11 +13,11 @@
 main .eyebrow,main.parties>small,main.accounts h1+small {color:#ebbc75;letter-spacing:.14em;text-transform:uppercase;font-size:.72rem}
 .page-heading {justify-content:space-between;margin-bottom:1rem}
 .landing h2 {font:normal 1.65rem/1.2 Georgia,serif;color:#fff0d6;margin-bottom:.75rem}
-.landing p,.gear-grid p {color:#c6c1bd;line-height:1.6;white-space:pre-wrap}
+.landing p {color:#c6c1bd;line-height:1.6;white-space:pre-wrap}
 .welcome {padding:clamp(1.25rem,4vw,3rem);background:linear-gradient(90deg,#181519 5%,#181519ee 37%,#18151922),url('/pass.svg') right center / 68% auto no-repeat,#181519;border:1px solid #483930;border-radius:1rem}
 .welcome p {max-width:34rem;color:#e3ded9}
-.home-pair,.gear-grid,.quick-links {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1.25rem 0 2.2rem}
-.home-hero,.quick-links a,.gear-grid article {background:linear-gradient(130deg,#231f22,#141318);border:1px solid #493e38;border-radius:.85rem;padding:1.25rem}
+.home-pair,.quick-links {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin:1.25rem 0 2.2rem}
+.home-hero,.quick-links a {background:linear-gradient(130deg,#231f22,#141318);border:1px solid #493e38;border-radius:.85rem;padding:1.25rem}
 .home-hero {display:flex;align-items:center;justify-content:space-between;gap:1rem}
 .home-hero:only-child {grid-column:1/-1}
 .home-hero h2 {margin:.75rem 0 .25rem}
@@ -33,16 +33,14 @@ main .eyebrow,main.parties>small,main.accounts h1+small {color:#ebbc75;letter-sp
 .favorite-hero:hover {text-decoration:underline}
 .catalog-tabs {gap:.4rem 1.5rem;margin-bottom:1.5rem;border-bottom:1px solid #433934}
 .catalog-tabs a[aria-current] {color:#f6ba59;border-color:currentColor}
-.gear-tools {display:flex;gap:.75rem;flex-wrap:wrap}
-.gear-tools input {flex:1;min-width:10rem}
-.gear-tools select,.settings-card textarea {padding:.7rem;border:1px solid #534744;border-radius:.5rem;color:white;background:#141316}
+.settings-card textarea {padding:.7rem;border:1px solid #534744;border-radius:.5rem;color:white;background:#141316}
 .settings-card textarea {display:block;margin-top:.4rem;width:100%}
 @media(max-width:720px){
  .site-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.15rem;text-align:center;font-size:clamp(.71rem,3vw,.87rem)}
  .site-tabs .admin-tab {margin:auto;padding:.4rem .1rem;justify-content:center;width:100%;gap:.12rem}
  .site-tabs .admin-tab svg {width:12px}
  .welcome {background-size:cover;background-image:linear-gradient(#18151999,#181519fa),url('/pass.svg')}
- .home-pair,.gear-grid {grid-template-columns:minmax(0,1fr)}
+ .home-pair {grid-template-columns:minmax(0,1fr)}
  .quick-links {grid-template-columns:repeat(2,minmax(0,1fr))}
  .quick-links a {padding:.65rem;flex-direction:column;justify-content:center;text-align:center}
  .quick-links svg:last-child {display:none}

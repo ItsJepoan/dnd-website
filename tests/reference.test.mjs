@@ -711,7 +711,8 @@ test("background weapons use registered categories and follow the selected pack"
  const pack={"Starting equipment0":"A · Equipment pack"};
  const fields=backgroundFields(modern,{facts:{},blocks:[["Starting equipment",text]]},[],pack);
  const simple=fields.find(f=>f.label==="Simple weapon 1");
- assert.equal(simple.pool.length,14);
+ assert.equal(simple.pool.length,15);
+ assert.ok(simple.pool.includes("Pitchfork"));
  assert.deepEqual(backgroundEquipment(modern,text,{...pack,"Simple weapon 10":"Longbow"}),["10 GP"]);
  assert.deepEqual(backgroundEquipment(modern,text,{...pack,"Simple weapon 10":"Shortbow"}),["Shortbow","10 GP"]);
  assert.deepEqual(backgroundEquipment(modern,text,{"Starting equipment0":"B · 50 GP","Simple weapon 10":"Shortbow"}),["50 GP"]);
@@ -819,4 +820,47 @@ test("Mage Armor uses a base formula and separate spell bonuses stack with a wor
  assert.equal(defense(ctx,{DEX:3},inv,[],magic.slice(0,1)).value,18);
  assert.equal(defense(ctx,{DEX:4},{...inv,armor:undefined},[],magic).value,26);
  assert.equal(defense(ctx,{DEX:2},undefined,[],[{name:"Barkskin",edition:2024}]).value,17);
+});
+
+test("class and subclass choices expose separate explanations for each option",()=>{
+ for(const edition of [2014,2024]){
+  for(const [name,label] of [["Sorcerer","Metamagic"],["Warlock","Invocation"]]){
+   const {features}=plan(name,20,{},edition);
+   const options=features.flatMap(f=>f.fields).filter(f=>f.label.startsWith(label)).flatMap(f=>f.options);
+   assert.ok(options.length>=10);
+   for(const o of options)assert.ok(o.detail,edition+" "+o.name);
+   assert.ok(!features.some(f=>f.body.includes("Careful Spell.")));
+  }
+ }
+ const archer=classRows.find(r=>r.id==="2014-Subclasses-arcane-archer-xge-fighter");
+ const arrows=specialization(archer,3).features.flatMap(f=>f.fields).flatMap(f=>f.options);
+ assert.ok(arrows.some(o=>o.name==="Banishing Arrow"&&o.detail));
+});
+
+test("named class and subclass features have a description or catalogue lookup",()=>{
+ const simple=/^(?:Ability|Additional proficiency|Artisan|Bonus skill|Expertise|Feat |Gaming set|Language|Musical instrument|Skill|Tool or instrument|Skilled|Increase)/;
+ for(const row of classRows.filter(r=>["Classes","Subclasses"].includes(r.section))){
+   const {features}=row.section==="Classes"?classPlan(row,JSON.parse(row.detail),classRows,{level:20,picks:{}},{edition:row.edition,noUA:false}):specialization(row,20);
+   for(const field of features.flatMap(f=>f.fields)){
+     if(simple.test(field.label))continue;
+     for(const o of field.options){
+       assert.ok(o.detail||o.title||/^(Mastery|Plan) /.test(field.label),row.id+" "+field.label+" "+o.name);
+       assert.ok(o.name.length<100,o.name);
+     }
+   }
+ }
+});
+test("2024 supplied option guides include costs, sources and pact requirements",()=>{
+ const guide=name=>JSON.parse(classRows.find(r=>r.section==="Classes"&&r.edition===2024&&r.name===name).detail).choices.items;
+ const spells=guide("Sorcerer"),invocations=guide("Warlock");
+ assert.equal(spells.length,10);
+ assert.deepEqual(spells.filter(i=>i.cost==="2 Sorcery Points").map(i=>i.name),["Heightened Spell","Quickened Spell"]);
+ assert.equal(invocations.length,35);
+ assert.equal(invocations.filter(i=>i.source==="World of Warcraft").length,7);
+ const options=(level,picks)=>plan("Warlock",level,picks).features.flatMap(f=>f.fields).filter(f=>f.label.startsWith("Invocation")).flatMap(f=>f.options);
+ const legion={"1:Invocation 1":"Pact of the Legion"};
+ assert.ok(!options(20,{}).some(i=>i.name==="Call of the Void"));
+ assert.ok(!options(4,legion).some(i=>i.name==="Call of the Void"));
+ assert.ok(options(5,legion).some(i=>i.name==="Call of the Void"&&i.detail.includes("Shadow Shield")));
+ assert.ok(options(9,legion).some(i=>i.name==="Legion Summoning"));
 });

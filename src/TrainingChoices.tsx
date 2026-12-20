@@ -1,12 +1,41 @@
+import {createPortal} from "react-dom";
+import {useResource} from "./useResource";
+import type {Article} from "./Compendium";
+import {MagicDetail} from "./MagicItems";
+import type {MagicItem} from "./magicRules";
 import {useContext} from "react";
 import {Known,skillCode} from "./proficiencies";
 import {useState} from "react";
-import {Check} from "lucide-react";
+import {Overlay} from "./CreatorDialog";
+import {Check,ChevronRight} from "lucide-react";
 import type {Field,Option} from "./classRules";
+
+function ReferenceDetails({id}:{id:string}){
+ const {data,failed}=useResource<Article>("/api/reference/"+encodeURIComponent(id));
+ if(!data)return <p>{failed?"Unable to load rules.":"Loading…"}</p>;
+ return <><p>{data.summary}</p>{data.blocks.map(([heading,body],i)=>body.trim()!==data.summary.trim()&&
+   <div key={i}><strong>{heading}</strong><p style={{whiteSpace:"pre-line"}}>{body}</p></div>)}</>
+}
+
+function MasteryDetails({name}:{name:string}){
+ const {data,failed}=useResource<{name:string;stats:Record<string,string>;table?:string[][]}[]>("/api/equipment?edition=2024");
+ if(!data)return <p>{failed?"Unable to load weapons.":"Loading…"}</p>;
+ const stats=data.find(w=>w.name===name)?.stats;
+ const rule=data.flatMap(w=>w.table??[]).find(([key])=>key===stats?.Mastery);
+ return stats?<><strong>{stats.Mastery}</strong><p>{rule?.[1]}</p><p>{stats.Damage} · {stats.Properties}</p></>:<p>Mastery details unavailable.</p>
+}
+
+function PlanDetails({name}:{name:string}){
+ const {data,failed}=useResource<MagicItem[]>("/api/magic-items?edition=2024");
+ if(!data)return <p>{failed?"Unable to load plans.":"Loading…"}</p>;
+ const matches=data.filter(i=>i.name===name);
+ return matches.length?matches.map(i=><MagicDetail key={i.id} data={i}/>):<p>Replicate {name} using the Artificer’s Replicate Magic Item feature. No separate catalogue entry is available.</p>
+}
 
 type Props={fields:Field[];picks:Record<string,string>;save:(key:string,id:string)=>void};
 function ChoiceGroup({fields,picks,save,label}:{label:string}&Props){
   const known=useContext(Known);
+  const [preview,show]=useState("");
   const [query,filter]=useState("");
   const [book,setBook]=useState("");
   const options=new Map<string,Option>();
@@ -42,9 +71,29 @@ function ChoiceGroup({fields,picks,save,label}:{label:string}&Props){
         const active=picked.find(f=>picks[f.key]===o.id);
         const target=active||slot;
         const reason=!active&&(!/expertise/i.test(label)&&known.get(o.name)||slot?.blocked?.some(b=>b.id===o.id)&&"another choice");
+        const toggle=()=>{
+          if(target&&!reason)save(target.key,active?"":o.id);
+          filter("");
+          show("");
+        };
+        if(o.detail||o.title||label==="Mastery"||label==="Plan")return <div key={o.id} className="feature-option">
+          <button type="button" aria-haspopup="dialog" onClick={()=>show(o.id)}>
+            <strong className="option-copy">{o.name}</strong><ChevronRight size={16}/>
+          </button>
+          <button type="button" aria-label={(active?"Deselect ":"Select ")+o.name} aria-pressed={!!active} disabled={!target||!!reason} onClick={toggle}>
+            <span className="choice-mark">{active&&<Check size={13}/>}</span>
+          </button>
+          {preview===o.id&&createPortal(<Overlay title={o.name} close={()=>show("")} cancelLabel="Back"
+            action={<button className="action" disabled={!target||!!reason} onClick={toggle}>{active?"Deselect":"Select"}</button>}>
+            <div className="feature-explanation">{o.detail?o.detail.split("\n").map((line,i)=><p key={i}>{line}</p>):o.title?<ReferenceDetails id={o.id}/>:label==="Mastery"?<MasteryDetails name={o.name}/>:<PlanDetails name={o.name}/>}
+              {reason&&<p>Already known · {reason}</p>}
+              {!target&&<p>Deselect another option to choose this one.</p>}
+            </div>
+          </Overlay>,document.body)}
+        </div>;
         return <button key={o.id} aria-label={skillCode(o.name)?o.name:undefined} aria-pressed={!!active} disabled={!target||!!reason}
-          onClick={()=>{if(target)save(target.key,active?"":o.id);filter("")}}>
-          <span className="option-copy"><strong>{o.name}{skillCode(o.name)&&<small className="skill-code">{skillCode(o.name)}</small>}</strong>{reason&&<span className="known-option">{skillCode(o.name)?"Already proficient":"Already known"} · {reason}</span>}{o.detail&&<span>{o.detail}</span>}</span>
+          onClick={toggle}>
+          <span className="option-copy"><strong>{o.name}{skillCode(o.name)&&<small className="skill-code">{skillCode(o.name)}</small>}</strong>{reason&&<span className="known-option">{skillCode(o.name)?"Already proficient":"Already known"} · {reason}</span>}</span>
           <span className="choice-mark">{active&&<Check size={13}/>}</span>
         </button>
       })}</div>

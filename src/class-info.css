@@ -22,3 +22,10 @@
 .level-stats{display:flex;flex-wrap:wrap;gap:.45rem;margin:0 0 1rem}
 .level-stats span{background:#242025;border:1px solid #494040;padding:.35rem .65rem;border-radius:.45rem;font-size:.88rem}
 .level-stats strong{color:#f5bc68;margin-left:.35rem}
+
+.feature-option{display:flex;min-width:0}
+.origin-cards .feature-option>button:first-child{flex:1;border-radius:.6rem 0 0 .6rem}
+.origin-cards .feature-option>button:nth-child(2){border-radius:0 .6rem .6rem 0;border-left:0}
+.origin-cards .feature-option:has(>button[aria-pressed=true])>button:first-child{border-color:#efb864;color:#efb864}
+.feature-explanation{line-height:1.6;color:#eee3d2;overflow-wrap:anywhere}
+.feature-explanation p+p{margin-top:.8rem}

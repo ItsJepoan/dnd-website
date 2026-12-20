@@ -11,7 +11,7 @@ import {
 
 export async function catalog(db: D1Database): Promise<Catalog> {
   const [entries, grants, options, levels, kits] = await db.batch([
-    db.prepare("SELECT * FROM entry ORDER BY kind,name"),
+    db.prepare("SELECT * FROM entry WHERE NOT (id LIKE '2014:%' AND kind IN ('Equipment','Equipment guide')) AND coalesce(json_extract(data,'$.directoryOnly'),0)=0 ORDER BY kind,name"),
     db.prepare("SELECT * FROM entry_grant ORDER BY level,target"),
     db.prepare("SELECT * FROM choice_option ORDER BY target"),
     db.prepare("SELECT * FROM class_level ORDER BY level"),

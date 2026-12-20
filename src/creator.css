@@ -97,7 +97,14 @@ body:has(.creator-dialog[open]){overflow:hidden}
 .boost-filter span{font-size:.87rem;margin-right:.5rem;color:#e4d3bc}
 .boost-filter button{padding:.44rem .65rem;background:#231f1c;border:1px solid #63503c;border-radius:.5rem;color:#edd9ba;font-size:.8rem}
 .boost-filter button[aria-pressed=true]{background:#eac18a;color:#271c11}
-.skill-code{color:#d9b786;font-size:.68rem;letter-spacing:.04em;font-weight:600;margin-left:.32rem}
+.skill-label{display:inline;white-space:nowrap}
+small.skill-code,.creator small.skill-code,.skill-label small.skill-code{
+  display:inline-block;vertical-align:middle;margin:0 0 0 .32rem;padding:.1rem .28rem;
+  color:#efd199;background:#dfac5817;border:1px solid #dfac5838;border-radius:.28rem;
+  font:600 .65rem/1.1 system-ui;letter-spacing:.04em;white-space:nowrap
+}
+.trait-lines .skill-label{line-height:1.9}
+@media(max-width:540px){.trait-lines.trait-lines>div{grid-template-columns:minmax(0,1fr);gap:.15rem}}
 .origin-cards button:disabled:has(.known-option){opacity:.75;cursor:not-allowed}
 .known-option{color:#ebc48f;font-size:.75rem}
 .hp-lines input,.advancement input[type=number]{max-width:5rem}

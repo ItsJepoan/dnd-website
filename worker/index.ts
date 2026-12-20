@@ -99,6 +99,24 @@ app.get("/api/compendium", requireSession, async (c) =>
   c.json(await catalog(c.env.dnd_content)),
 );
 
+app.get("/api/magic-guides",requireSession,async c=>{
+  const {results}=await c.env.dnd_content.prepare("SELECT detail FROM magic_guide ORDER BY id").all<{detail:string}>();
+  return c.json(results.map(row=>JSON.parse(row.detail)));
+});
+app.get("/api/magic-items",requireSession,async c=>{
+  const edition=c.req.query("edition");
+  const prefix=edition==="2014"||edition==="2024"?edition+":":"";
+  const {results}=await c.env.dnd_content.prepare("SELECT detail FROM magic_item WHERE id LIKE ? ORDER BY id").bind(prefix+"%").all<{detail:string}>();
+  return c.json(results.map(row=>JSON.parse(row.detail)));
+});
+app.get("/api/equipment",requireSession,async c=>{
+  const edition=c.req.query("edition")==="2024"?2024:2014;
+  const {results}=await c.env.dnd_content.prepare(`SELECT id,name,kind,data FROM entry
+    WHERE id LIKE ? AND kind IN ('Equipment','Equipment guide','Gaming set')
+    ORDER BY json_extract(data,'$.position')`).bind(edition+':%').all<{id:string;name:string;kind:string;data:string}>();
+  return c.json(results.map(({id,name,kind,data})=>({id,name,guide:kind==="Equipment guide",...JSON.parse(data)})));
+});
+
 // Keep the reading index independent of the smaller character rules payload.
 app.get("/api/reference", requireSession, async (c) => {
   const {results}=await c.env.dnd_content.prepare(`

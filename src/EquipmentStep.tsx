@@ -1,3 +1,5 @@
+import {MagicPicker} from "./MagicItems";
+import {GearPicker} from "./GearDirectory";
 import {raceParent} from "./raceRules";
 import {wearable} from "./characterStats";
 import {useState} from "react";
@@ -62,12 +64,14 @@ function useEntry(id?:string){
 type Props={row:Row;rows:Row[];origin?:Origin;background?:Origin;training:Record<string,string>;inventory?:Inventory;
   save:(v:Inventory)=>void;go:(step:"abilities"|"origin"|"background"|"traits"|"subclass")=>void;advanced:boolean};
 export default function EquipmentStep({row,rows,origin,background,training,inventory={items:[],picks:{}},save,go,advanced}:Props){
+  const [picking,pick]=useState<false|true|"magic">(false);
+ const Picker=picking==="magic"?MagicPicker:GearPicker;
   const [editing,edit]=useState<CustomItem>();
   const [removed,remember]=useState<CustomItem>();
   const cls=useEntry(row.id),bg=useEntry(background?.id),species=useEntry(origin?.id);
   const bgRow=rows.find(r=>r.id===background?.id);
   const picks=inventory.classId===row.id?inventory.picks:{};
-  const {choices,items}=classEquipment(kit(cls.data),picks,training);
+  const {choices,items}=classEquipment(kit(cls.data),picks,training,row.edition);
   const remaining=choices.filter(c=>!c.options.includes(picks[c.key])).length;
   const bgItems=background&&bgRow?backgroundEquipment(bgRow,kit(bg.data),background.picks):[];
   const parent=useEntry(raceParent(rows.find(r=>r.id===origin?.id),rows)?.id);
@@ -79,10 +83,11 @@ export default function EquipmentStep({row,rows,origin,background,training,inven
       <button onClick={()=>go(previous)}>← Back to {advanced?"Subclass":"Class Traits"}</button></div>
     <div className="gear-actions">
       <button className="action" onClick={()=>edit({id:"",name:"",image:"",type:"",description:""})}><Plus size={18}/>Add custom item</button>
-      <button disabled><BookOpen size={18}/>Item compendium · Coming later</button>
+      <button onClick={()=>pick("magic")}>Magic Items</button>
+      <button aria-label="Browse equipment" onClick={()=>pick(true)}><BookOpen size={18}/>Equipment</button>
     </div>
     {removed&&<p role="status">Removed {removed.name}. <button onClick={()=>{save({...inventory,items:[...inventory.items,removed]});remember(undefined)}}>Undo</button></p>}
-    {!!inventory.items.length&&<section><h2>Custom items</h2>{inventory.items.map(item=><article key={item.id} className="custom-gear">
+    {!!inventory.items.length&&<section><h2>Added items</h2>{inventory.items.map(item=><article key={item.id} className="custom-gear">
       {item.image?<img src={item.image} alt=""/>:<Backpack size={32}/>}
       <div><small>{item.type}</small><strong>{item.name}</strong><p>{item.description}</p><Equip {...wear} {...item}/></div>
       <button aria-label={"Edit "+item.name} onClick={()=>edit(item)}><Pencil size={17}/></button>
@@ -110,6 +115,10 @@ export default function EquipmentStep({row,rows,origin,background,training,inven
       <GearList {...wear} source={origin.id} items={speciesItems}/>
     </section>}
     <button className="action mt-5" onClick={()=>go("abilities")}>Continue to Abilities & Skills →</button>
+    {picking&&<Picker edition={row.edition} close={()=>pick(false)} pick={value=>{
+      save({...inventory,items:[...inventory.items,{...value,id:crypto.randomUUID()}]});
+      pick(false);
+    }}/>}
     {editing&&<ItemEditor initial={editing} close={()=>edit(undefined)} save={item=>{
       save({...inventory,items:editing.id?inventory.items.map(i=>i.id===item.id?item:i):[...inventory.items,item]});
       edit(undefined);

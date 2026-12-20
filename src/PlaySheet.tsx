@@ -1,3 +1,6 @@
+import {recover,variants,attackNote,itemSpells,type Relic} from "./magicRules";
+import {MagicDetail,MagicPicker} from "./MagicItems";
+import {GearPicker} from "./GearDirectory";
 import {Link} from "react-router";
 import {castEffect,effectText,endEffects,type Effect} from "./spellEffects";
 import {Sparkles} from "lucide-react";
@@ -20,8 +23,8 @@ import {LevelUp} from "./LevelUp";
 import "./play.css";
 
 export type Session={books?:NonNullable<Draft["magic"]>["books"];state?:Play;save:(change:Partial<Draft>)=>Promise<boolean|undefined>;saving:boolean;message:string};
-export type SheetProps=Pick<ReviewProps,"ctx"|"rows"|"rules"|"inventory"|"action"|"health"|"scores"|"book">&{
- session:Session;mods:Record<string,number|undefined>;ac:ReturnType<typeof defense>;hp:ReturnType<typeof healthPlan>;
+export type SheetProps=Pick<ReviewProps,"profile"|"ctx"|"rows"|"rules"|"inventory"|"action"|"health"|"scores"|"book">&{
+ magic:Relic[];session:Session;mods:Record<string,number|undefined>;ac:ReturnType<typeof defense>;hp:ReturnType<typeof healthPlan>;
  result:ReturnType<typeof checks>;spells:ReturnType<typeof spellPlan>;banner:(controls:ReactNode)=>ReactNode;
  abilities:ReactNode;classInfo:ReactNode;origins:ReactNode;
 };
@@ -48,6 +51,9 @@ export default function PlaySheet(props:SheetProps){
  const [modal,open]=useState("");
  const [amount,setAmount]=useState("");
  const [manual,setManual]=useState("");
+ const [picking,pick]=useState<false|true|"magic">(false);
+ const [linkId,link]=useState("");
+ const Picker=picking==="magic"?MagicPicker:GearPicker;
  const [item,editItem]=useState<CustomItem>();
  const [expanded,expand]=useState<string[]>([]);
  const [targets,target]=useState<Record<string,boolean>>({});
@@ -133,8 +139,128 @@ export default function PlaySheet(props:SheetProps){
  </section>;
  const gear=[...gearSources(ctx,inv).flatMap(g=>g.items.map(i=>({...i,source:g.label,custom:undefined}))),
    ...inv.items.map(i=>({...i,source:i.type||"Custom",custom:i}))];
+ const linked=props.magic;
+ const spellItems=linked.filter(r=>itemSpells(r).length);
+ function updateRelic(r:Relic,patch:Partial<CustomItem>){
+   if(!inv.items.some(i=>i.id===r.item.id)){
+     const kitMagic={...inv.kitMagic,[r.item.id]:{...inv.kitMagic?.[r.item.id],...patch}};
+     void apply(p,"Updated "+r.item.name,{inventory:{...inv,kitMagic}});
+     return;
+   }
+   const items=inv.items.map(i=>i.id===r.item.id?{...i,magicId:r.data.id,edition:r.data.edition??2014,...patch}:i);
+   void apply(p,"Updated "+r.item.name,{inventory:{...inv,items}});
+ }
+ function magicControls(r:Relic){
+   const {data:d,item}=r;
+   const night=d.name==="Nightbringer";
+   const evil=/\b(?:evil|le|ne|ce)\b/i.test(props.profile?.fields.alignment??"");
+   const options=night&&evil?["Acid","Cold","Fire","Lightning","Poison"].map(v=>[v]):variants(d);
+   const variant=item.variant??(options.length===1?options[0][0]:"");
+   const variablePool=d.name==="Luck Blade"||d.name==="Powered Armor";
+   const key="item:"+item.id;
+   const cap=variablePool?p.limits[key]??d.charges:d.charges;
+   const left=remaining(key,cap);
+   const capacity=Math.max(3, ...classes(ctx).map(c=>c.base.row.name==="Artificer"?c.training.level>=18?6:c.training.level>=14?5:c.training.level>=10?4:3:3));
+   const full=d.attune&&!item.active&&linked.filter(x=>x.data.attune&&x.item.active).length>=capacity;
+   return <div className="magic-controls">
+    <details><summary>{d.edition??2014} · {d.rarity} · {d.type} · Rules</summary><MagicDetail data={d}/></details>
+    {options.length>0&&<select aria-label={d.name+" variant"} value={variant} onChange={e=>updateRelic(r,{variant:e.target.value})}>
+      <option value="">Choose variant</option>{options.map(([v])=><option key={v}>{v}</option>)}
+    </select>}
+    {(d.attune||d.type!=="Armor"&&!["Scroll","Potion"].includes(d.type))&&<button disabled={full} onClick={()=>updateRelic(r,{active:!item.active})}>
+      {d.attune?item.active?"End attunement":full?"Attunement full":"Attune":item.active?"Deactivate":"Activate"}
+    </button>}
+    {variablePool&&<label>Starting charges<select value={p.limits[key]??d.charges} onChange={e=>apply({...p,limits:{...p.limits,[key]:Number(e.target.value)}},"Set starting charges · "+d.name)}>
+     {Array.from({length:d.name==="Luck Blade"?4:21},(_,i)=><option key={i}>{i}</option>)}
+    </select></label>}
+    {d.charges===0&&!variablePool&&d.spells.length===0&&<details><summary>Track other uses</summary>{counter(key,0,item.name)}</details>}
+    {night&&!evil&&<small>Midnight Shroud requires an evil alignment.</small>}
+    {night&&evil&&item.active&&variant&&<small>Immune to {variant.toLowerCase()} damage, charmed and frightened · +60 ft. darkvision</small>}
+    {d.name==="Skull Helm"&&r.active&&<small>Resistant to cold, poison and necrotic damage</small>}
+    {cap>0&&(!night||evil)&&<>
+     <button disabled={!left||!!options.length&&!variant||d.attune&&!r.active||d.type==="Armor"&&!r.active} onClick={()=>{
+       let next=spend(p,key);
+       let line="Used "+d.name;
+       if((/^Potion of (Greater |Superior |Supreme )?Healing$/.test(d.name)||d.name==="Amulet of the Drunkard")&&max){
+        const dice=d.rarity==="Common"?2:d.rarity==="Uncommon"?4:d.rarity==="Rare"?8:10;
+        const gain=Array.from({length:dice},()=>roll(4)).reduce((a,b)=>a+b,dice===10?20:dice);
+        next=heal(next,max,gain);line+=" · +"+Math.min(gain,p.damage)+" HP";
+       }
+       if(d.name.startsWith("Rod of the Pact Keeper")){
+        const pact=Object.keys(p.spent).find(k=>k.startsWith("pact:")&&p.spent[k]>0);
+        if(pact)next=spend(next,pact,-1);
+       }
+       if(d.name==="Potion of Giant Strength"||d.name==="Potion of Heroism"||d.name==="Potion of Animal Friendship"){
+        const name=d.name+(d.name==="Potion of Giant Strength"?" · "+variant.slice(-2):"");
+        next=castEffect(next,{edition:d.edition??2014,name,duration:"1 hour",concentration:false,level:0},true,()=>roll(4));
+        if(d.name==="Potion of Heroism"&&next.temp<10)next={...next,temp:10,tempSource:name};
+       }
+       void apply(next,line);
+     }}>{night?"Midnight Shroud · DC 20 CON":d.name==="Hat of Wizardry"?"Attempt cantrip · DC 10 Arcana":"Use"} · {left} / {cap}</button>
+     {left<d.charges&&!!recover(d,()=>1)&&<button onClick={()=>{
+       const count=Math.min(d.charges-left,recover(d,roll));
+       void apply(spend(p,key,-count),"Dawn · "+d.name+" +"+count+" charges");
+     }}>Recharge at dawn</button>}
+     {left<cap&&<button onClick={()=>apply(spend(p,key,-1),"Restored a use · "+d.name)}>+1 use</button>}
+    </>}
+    <details><summary>Variable or stored spells</summary>
+     <form onSubmit={e=>{
+       e.preventDefault();
+       const name=String(new FormData(e.currentTarget).get("spell")??"").trim();
+       if(name&&!itemSpells(r).some(s=>s.name.toLowerCase()===name.toLowerCase()))updateRelic(r,{grants:[...item.grants??[],name]});
+       e.currentTarget.reset();
+     }}><input name="spell" required maxLength={100} placeholder="Spell name"/><button>Add spell</button></form>
+     {item.grants?.map(name=><button key={name} onClick={()=>updateRelic(r,{grants:item.grants?.filter(x=>x!==name)})}>Remove {name}</button>)}
+    </details>
+   </div>
+ }
+ function magicSpells(r:Relic){
+  const {item,data:d}=r;
+  const pool=d.name==="Luck Blade"?p.limits["item:"+item.id]??d.charges:d.charges;
+  const locked=!r.active&&(d.attune||d.type==="Armor")||d.name==="Eye and Hand of Vecna"&&!item.variant;
+  const drink=d.name==="Potion of Animal Friendship"&&!p.effects?.some(e=>e.name===d.name);
+  return <section key={item.id}>
+   <h3>{item.name} · {d.edition??2014} · {d.rarity} {item.variant} · {d.charges?remaining("item:"+item.id,pool)+" / "+pool+" charges":"Individual uses"}</h3>
+   {drink&&<small>Drink the potion in Equipment first.</small>}
+   {locked&&<small>Check equipment, variant and attunement first.</small>}
+   {itemSpells(r).map(({name,key,cost,limit,level:grantLevel})=>{
+    const row=props.rows.find(x=>x.section==="Spells"&&x.edition===(d.edition??2014)&&x.name.toLowerCase()===name.toLowerCase());
+    const left=remaining(key,d.name==="Luck Blade"?pool:limit);
+    const extra=d.name==="Staff of Healing"&&name==="Cure Wounds"?3:d.type==="Wand"&&["Lightning Bolt","Fireball","Magic Missile"].includes(name)?6:0;
+    const effect:Effect={name,level:grantLevel??(row?rank(row)??1:1),edition:d.edition??2014,duration:row?.duration??"",concentration:!!row?.concentration};
+    const timed=!!effectText(effect)||effect.concentration||!!effect.duration&&!/instantaneous/i.test(effect.duration);
+    return <article className="play-row" key={name}>
+     <div><strong>{name}</strong><small> · {d.name==="Crown Of Whirling Comets"?"DC 16 · ":""}{cost?d.charges?cost+" charge"+(cost===1?"":"s"):left+" / 1 use":"At will"}</small>
+     {row&&<details><summary>Spell details</summary>{expanded.includes(row.id)?<SpellText id={row.id}/>:<button onClick={()=>expand([...expanded,row.id])}>Show rules</button>}</details>}</div>
+     <form onSubmit={e=>{
+       e.preventDefault();
+       const form=new FormData(e.currentTarget);
+       const plus=Number(form.get("extra")??0);
+       if(locked||drink||cost+plus>left)return;
+       const state=cost?spend(p,key,cost+plus):p;
+       if(d.name==="Potion of Speed"||d.name==="Potion of Invisibility"){
+         effect.duration=d.name==="Potion of Speed"?"1 minute":"1 hour";
+         effect.concentration=false;
+       }
+       if(["Potion of Growth","Potion of Diminution","Potion of Gaseous Form","Balloon Pack","Oil of Slipperiness","Oil of Etherealness"].includes(d.name)){
+         effect.concentration=false;
+         effect.duration=d.name==="Balloon Pack"?name==="Levitate"?"10 minutes":"1 minute":d.name==="Oil of Slipperiness"?"8 hours":name==="Enlarge/Reduce"?roll(4)+" hours":"1 hour";
+       }
+       const next=timed||!!effect.duration&&!/instantaneous/i.test(effect.duration)?castEffect(state,{...effect,level:effect.level+plus},form.has("self"),()=>roll(4)):state;
+       void apply(next,"Cast "+name+" · "+item.name);
+     }}>
+      {!!extra&&<select aria-label="Extra charges" name="extra">{Array.from({length:Math.max(1,Math.min(extra,left-cost)+1)},(_,i)=><option value={i} key={i}>+{i} charges</option>)}</select>}
+      {timed&&<label><input type="checkbox" name="self" disabled={name==="Mage Armor"&&!!ac.armor} defaultChecked={name!=="Mage Armor"||!ac.armor}/>On self</label>}
+      <button disabled={locked||drink||left<cost}>Cast {name}</button>
+     </form>
+     {!d.charges&&cost>0&&!left&&<button onClick={()=>apply(spend(p,key,-1),"Restored "+name)}>Restore use</button>}
+    </article>
+   })}
+  </section>
+ }
  function equipment(armorOnly=false){
    const cards=gear.map(i=>{
+     const relic=linked.find(r=>r.item.id===i.id);
      const piece=wearable(i.id,i.name,i.custom?.type);
      const worn=piece&&inv[piece.slot]===i.id;
      const removed=p.removed.includes(i.id);
@@ -148,14 +274,17 @@ export default function PlaySheet(props:SheetProps){
        {removed?<button onClick={()=>apply({...p,removed:p.removed.filter(id=>id!==i.id)},"Restored "+i.name)}>Restore</button>:<>
         {piece&&<button aria-label={(worn?"Unequip ":"Equip ")+i.name} disabled={piece.slot==="armor"&&ctx.race?.row.name==="Tortle"} onClick={()=>apply(!worn&&piece.slot==="armor"?endEffects(p,e=>e.name==="Mage Armor"):p,(worn?"Unequipped ":"Equipped ")+i.name,{inventory:{...inv,[piece.slot]:worn?undefined:i.id}})}>{worn?"Unequip":"Equip"} · {piece.base} AC</button>}
         {!armorOnly&&<>
-         {counter(key,limit,i.name)}
+         {relic?magicControls(relic):counter(key,limit,i.name)}
          {i.custom&&<button onClick={()=>editItem(i.custom)}>Edit</button>}
+         {i.custom&&!i.custom.magicId&&<button onClick={()=>{link(i.id);pick("magic")}}>Link magic item</button>}
          <button onClick={()=>apply({...p,removed:[...p.removed,i.id]},"Removed "+i.name,{inventory:cleared})}>Remove</button>
         </>}
        </>}
      </article>
    });
    return <div className="play-controls">
+     {!armorOnly&&<button onClick={()=>pick("magic")}>Magic Items</button>}
+     {!armorOnly&&<button aria-label="Browse equipment" onClick={()=>pick(true)}>Equipment</button>}
      {!armorOnly&&<button onClick={()=>editItem({id:"",name:"",type:"",image:"",description:""})}>Add custom item</button>}
      {cards.some((card,i)=>card&&!p.removed.includes(gear[i].id))?cards.filter((_,idx)=>!p.removed.includes(gear[idx].id)):<p>{armorOnly?"No armor or shields in your inventory.":"No items in your inventory."}</p>}
      {!armorOnly&&p.removed.length>0&&<details><summary>Removed items</summary>{cards.filter((_,idx)=>p.removed.includes(gear[idx].id))}</details>}
@@ -201,7 +330,8 @@ export default function PlaySheet(props:SheetProps){
        <button aria-label={"Restore "+slotLabel(i+1).toLowerCase()+" slot"} disabled={left===count} onClick={()=>apply(spend(p,key,-1),"Restored "+slotLabel(i+1)+" slot")}>+</button>
      </div>
    })}</div>}
-   {!spells.all.length&&<p>No spells selected. Choose spells in the character builder.</p>}
+   {!!spellItems.length&&<><h2>Magic item spells</h2>{spellItems.map(magicSpells)}</>}
+   {!spellItems.length&&!spells.all.length&&<p>No spells selected. Choose spells in the character builder.</p>}
    {spells.all.map(s=>{
      const tier=s.row?rank(s.row):undefined;
      const unprepared=s.sources.every(source=>source.endsWith(" · Spellbook"));
@@ -250,13 +380,17 @@ export default function PlaySheet(props:SheetProps){
      </article>
    })}
  </section>;
+ const activeNames=new Set(linked.filter(r=>r.active).map(r=>r.data.name));
  const weapons=gear.filter(i=>!p.removed.includes(i.id)&&/weapon|swords?|bows?|daggers?|axes?|hammer|club|mace|flail|javelin|staff|spear|glaive|rapier|whip|trident|scimitar|halberd|maul|pike|sling/i.test(i.name+" "+i.source));
  const actions=<section className="play-controls">
    <div className="class-bar"><h2>Actions</h2><button onClick={()=>select("Spells")}>Cast a spell →</button></div>
    {Object.entries(standard).map(([kind,base])=><div key={kind}>
     <h3>{kind}</h3>
     {kind==="Actions"&&<div className="play-buttons">
-     {weapons.map(w=><button key={w.id} onClick={()=>apply(p,"Attack · "+w.name)}>{w.name}</button>)}
+     {weapons.map(w=>{
+       const name=attackNote(linked.find(r=>r.item.id===w.id),w.name,activeNames);
+       return <button key={w.id} onClick={()=>apply(p,"Attack · "+name)}>{name}</button>
+     })}
      <button onClick={()=>apply(p,"Unarmed strike")}>Unarmed strike</button>
     </div>}
     <div className="play-buttons">{base.map(a=><button key={a} onClick={()=>apply(p,a)}>{a}</button>)}</div>
@@ -331,6 +465,16 @@ export default function PlaySheet(props:SheetProps){
      {message&&<p role="alert">{message}</p>}
      {modal==="Hit points"?healthMenu:modal==="Armor Class"?<><p>{ac.text}</p>{equipment(true)}</>:<LevelUp {...props} session={{...session,state:p}} close={close}/>}
    </fieldset></Overlay>}
+   {picking&&!down&&<Picker link={!!linkId} edition={inv.items.find(i=>i.id===linkId)?.edition??ctx.base.row.edition} close={()=>{pick(false);link("")}} pick={value=>{
+     pick(false);
+     if(linkId){
+       const items=inv.items.map(i=>i.id===linkId?{...i,...value,id:i.id,image:i.image,description:i.description||value.description}:i);
+       link("");
+       void apply(p,"Linked "+value.name,{inventory:{...inv,items}});
+       return;
+     }
+     void apply(p,"Added "+value.name,{inventory:{...inv,items:[...inv.items,{...value,id:crypto.randomUUID()}]}});
+   }}/>}
    {item&&!down&&<ItemEditor initial={item} close={close} save={value=>{
      const items=item.id?inv.items.map(i=>i.id===value.id?value:i):[...inv.items,value];
      void apply(p,"Saved "+value.name,{inventory:{...inv,items}},true);

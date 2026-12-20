@@ -26,7 +26,7 @@ export const builderInput=z.object({
  origin:origin.optional(),background:origin.optional(),
  scores:assignment.extend({method:z.enum(["Standard array","Point buy","Flexible point buy","Manual","Rolled (4d6)","Rolled (d20)"]),saved:z.record(z.string(),assignment).optional()}).optional(),
  health:z.object({classId:z.string(),method:z.enum(["Rolled","Fixed","Manual"]),manual:z.record(z.string(),z.int().min(1).max(12)).optional(),rolls:z.record(z.string(),z.int().min(1).max(12))}).optional(),
- inventory:z.object({classId:z.string().optional(),armor:z.string().optional(),shield:z.string().optional(),picks,items:z.array(z.object({id:z.string(),name:z.string(),type:z.string(),description:z.string(),image}))}).optional(),
+ inventory:z.object({kitMagic:z.record(z.string(),z.object({active:z.boolean().optional(),variant:z.string().optional(),grants:z.array(z.string().max(100)).optional()})).optional(),classId:z.string().optional(),armor:z.string().optional(),shield:z.string().optional(),picks,items:z.array(z.object({id:z.string(),name:z.string(),type:z.string(),description:z.string(),magicId:z.string().optional(),edition:edition.optional(),active:z.boolean().optional(),variant:z.string().optional(),grants:z.array(z.string().max(100)).optional(),image}))}).optional(),
  profile:z.object({fields:picks,pictures:z.array(z.object({id:z.string(),src:image,caption:z.string()}))}).optional(),
  magic:z.object({edition:edition.optional(),books:z.record(z.string(),z.object({settings:picks,spells:z.record(z.string(),z.array(z.string()))})).optional()}).optional()
 }).refine(v=>{
