@@ -1,5 +1,6 @@
 import {empower,protect,relics,itemSpells,type MagicItem} from "./magicRules";
 import {MagicDetail} from "./MagicItems";
+import {useGearNames} from "./useGearNames";
 import {useResource} from "./useResource";
 import {aidBonus,spellSpeed} from "./spellEffects";
 import {raceFacts} from "./raceRules";
@@ -45,6 +46,8 @@ export type ReviewProps={savedPlay?:Session["state"];session?:Session;action:Rea
 export default function ReviewStep({savedPlay,session,action,identity,ctx,rows,rules,health,profile,inventory,scores,book,edit}:ReviewProps){
   const {base,origin,background,training,race,parent,bg,sub}=ctx;
   const sourceGear=gearSources(ctx,inventory);
+  const oldName=useGearNames(!session&&sourceGear.some(g=>g.edition===2014&&g.items.length)?2014:undefined);
+  const newName=useGearNames(!session&&sourceGear.some(g=>g.edition===2024&&g.items.length)?2024:undefined);
   const kitItems=sourceGear.flatMap(g=>{
     const edition=g.label==="Background"?bg?.row.edition:g.label==="Class"?base.row.edition:race?.row.edition;
     return edition?g.items.map(i=>({...i,edition,type:"",image:"",description:"",...inventory?.kitMagic?.[i.id]})):[];
@@ -160,7 +163,7 @@ export default function ReviewStep({savedPlay,session,action,identity,ctx,rows,r
     <div className="folio-pages">
       {classInfo}{origins}
     {section(6,"Equipment",<>
-      {sourceGear.filter(g=>g.items.some(i=>!savedPlay?.removed.includes(i.id))).map(g=><div key={g.label}><h3>{g.label}</h3>{<ul className="gear-list">{g.items.filter(i=>!savedPlay?.removed.includes(i.id)).map(item=><li key={item.id}>{item.name}{equipped(item.id)}</li>)}</ul>}</div>)}
+      {sourceGear.filter(g=>g.items.some(i=>!savedPlay?.removed.includes(i.id))).map(g=><div key={g.label}><h3>{g.label}</h3>{<ul className="gear-list">{g.items.filter(i=>!savedPlay?.removed.includes(i.id)).map(item=><li key={item.id}>{(g.edition===2024?newName:oldName)(item.name)}{equipped(item.id)}</li>)}</ul>}</div>)}
 
       {inventory?.items.filter(i=>!savedPlay?.removed.includes(i.id)).map(i=><article key={i.id} className="custom-gear">{i.image&&<img src={i.image} alt=""/>}<div><small>{i.type}</small><strong>{i.quantity&&i.quantity>1?i.quantity+" × ":""}{i.name}{equipped(i.id)}</strong><p>{i.description}</p></div></article>)}
     </>)}

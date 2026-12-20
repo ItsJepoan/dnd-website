@@ -1,6 +1,6 @@
 import type {CustomItem} from "./equipment";
 import type {Relic} from "./magicRules";
-export type CatalogueItem={name:string;id:string;category:string;group:string;source:string;guide?:boolean;stats:Record<string,string>;notes:string[];table?:string[][]};
+export type CatalogueItem={aliases?:string[];name:string;id:string;category:string;group:string;source:string;guide?:boolean;stats:Record<string,string>;notes:string[];table?:string[][]};
 export const coins=["CP","SP","EP","GP","PP"] as const;
 type Coin=typeof coins[number];
 const metals:Record<string,Coin>={platinum:"PP",gold:"GP",electrum:"EP",silver:"SP",copper:"CP"};
@@ -23,6 +23,7 @@ export function money(name:string,startingGold?:number){
 }
 const clean=(s:string)=>s.toLowerCase().replaceAll("’","'").replace(/[.;]$/,"").trim();
 const aliases:Record<string,string>={
+ "rusty manacles":"manacles","set of rusty manacles":"manacles","sprig":"sprig of mistletoe","tome of history":"book",
  "tent":"tent, two-person","borrowed book on the subject of your current study":"book",
  "horn with which to summon help":"horn","glass bottle of unidentified slime":"glass bottle",
  "commoner's clothes":"common clothes","prayer book":"book","the scholar's robes of your cloister":"robes",
@@ -50,6 +51,7 @@ export function catalogueIndex(items:CatalogueItem[]){
    if(i.guide)continue;
    const name=clean(i.name);
    index.set(name,i);
+   for(const alias of i.aliases??[])if(!index.has(clean(alias)))index.set(clean(alias),i);
    for(const alias of [name.replace(" - ",", "),name.replace("map/scroll","map or scroll"),name.replace(/ \([^)]*\)$/,""),name.replace(/^crossbow, (\w+)$/,"$1 crossbow"),name.replace(/ armor$/,"")]){
      if(!index.has(alias))index.set(alias,i);
    }
@@ -57,6 +59,9 @@ export function catalogueIndex(items:CatalogueItem[]){
  return index;
 }
 export function lookup(index:Map<string,CatalogueItem>,name:string){
+ const direct=clean(name).replace(/^included · /,"").replace(/^an? /,"");
+ const registered=index.get(direct);
+ if(registered)return registered;
  const raw=clean(name).replace(/^included · /,"").replace(/^the signet/,"signet")
    .replace(/^(?:a set of )?(?:dark(?:-colored)? )?common clothes.*$/,"common clothes")
    .replace(/ and a pouch$/,"").replace(/^a pouch\. if .*$/,"pouch")
@@ -70,6 +75,19 @@ export function lookup(index:Map<string,CatalogueItem>,name:string){
    const match=index.get(k)??index.get(aliases[k]);
    if(match)return match;
  }
+}
+export function equipmentName(text:string){
+ return text.trim().replace(/^an?\s+/i,"").replace(/\b[a-z][a-z]+|\b[a-z]\b/gi,(word,at,s)=>
+   (at>0&&/^(?:a|an|and|or|the|of|to|for|in|with|on|from|ft|lb|oz|gp|sp|cp|pp|ep|s)$/i.test(word)||s[at-1]==="'"||s[at-1]==="’")?word:word[0].toUpperCase()+word.slice(1));
+}
+export function equipmentLabel(text:string,index?:Map<string,CatalogueItem>){
+ const {item,wallet}=money(text);
+ if(!item)return text;
+ const {quantity,label}=stack(item);
+ const entry=index&&lookup(index,item);
+ const name=equipmentName(entry?stack(entry.name).label:label);
+ const cash=coins.filter(c=>wallet[c]).map(c=>wallet[c]+" "+c);
+ return [(quantity>1?quantity+" × ":"")+name,...cash].join(" · ");
 }
 export function bagCategory(name:string,type:string,entry?:CatalogueItem,magic?:string){
  if(entry?.group==="Ammunition")return "Ammunition";
@@ -167,6 +185,7 @@ type Item={id:string;name:string;source:string;edition?:number;custom?:CustomIte
 export function pack(items:Item[],linked:Relic[],legacy:CatalogueItem[],modern:CatalogueItem[],startingGold?:number,state:{discarded?:Record<string,number>;unpacked?:Record<string,number>}={}){
  const indexes=[catalogueIndex(legacy),catalogueIndex(modern)];
  return items.flatMap(i=>{
+   if(!i.custom&&/^mule and cart$/i.test(i.name))return [{...i,name:"Mule"},{...i,id:i.id+":cart",name:"Cart"}];
    const quiver=i.name.match(/^(?:a )?(quiver|case) (?:containing|of|with) (\d+ (?:arrows|(?:crossbow )?bolts))$/i);
    return quiver?[{...i,name:quiver[1]},{...i,id:i.id+":ammo",name:quiver[2]}]:[i];
  }).map(i=>{
@@ -185,10 +204,12 @@ export function pack(items:Item[],linked:Relic[],legacy:CatalogueItem[],modern:C
    const left=Math.max(0,(i.custom?.quantity??quantity)-discarded);
    const contents=packContents(entry).map((part,k)=>{
      const key=JSON.stringify([i.id,discarded,k]);
-     return {...part,key,quantity:part.quantity-(state.unpacked?.[key]??0)};
+     const match=lookup(index,part.name);
+     return {...part,name:equipmentName(match?.name??part.name),key,quantity:part.quantity-(state.unpacked?.[key]??0)};
    }).filter(part=>part.quantity>0);
    const category=bagCategory(label,i.custom?.type??"",entry,relic?.data.type);
-   return {...i,bases,entry,category,relic,wallet,item:label,stacked:(i.custom?.quantity??quantity)>1,quantity:left,contents,rollGold:!item&&!wallet.GP&&/^5d4x10 starting gold$/i.test(i.name)};
+   const display=relic?relic.data.name:entry?equipmentName(stack(entry.name).label):i.custom?label:equipmentName(label);
+   return {...i,bases,entry,category,relic,wallet,item:display,stacked:(i.custom?.quantity??quantity)>1,quantity:left,contents,rollGold:!item&&!wallet.GP&&/^5d4x10 starting gold$/i.test(i.name)};
  }).filter(i=>i.quantity>0);
 }
 export type Packed=ReturnType<typeof pack>[number];

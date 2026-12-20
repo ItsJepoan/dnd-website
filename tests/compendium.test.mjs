@@ -111,7 +111,7 @@ test("2014 equipment covers document sections and updates only the matching edit
   const store=local(t,"content");
   const {db}=store;
   const items=db.prepare("SELECT name,data FROM entry WHERE id LIKE '2014:%' AND kind='Equipment'").all();
-  assert.equal(items.length,1005);
+  assert.equal(items.length,1137);
   const counts={};
   for(const row of items){
     const data=JSON.parse(row.data);
@@ -119,8 +119,8 @@ test("2014 equipment covers document sections and updates only the matching edit
     assert.equal(data.edition,2014);
     counts[data.category]=(counts[data.category]??0)+1;
   }
-  assert.deepEqual(counts,{"Adventuring Gear":101,Armor:14,Trinkets:685,Weapons:44,Firearms:13,
-    Explosives:7,Currency:80,Poisons:14,Tools:38,"Siege Equipment":9});
+  assert.deepEqual(counts,{"Adventuring Gear":163,Armor:14,Trinkets:736,Weapons:44,Firearms:13,
+    Explosives:7,Currency:80,Poisons:14,Tools:50,"Mounts and Vehicles":7,"Siege Equipment":9});
   const get=id=>db.prepare("SELECT * FROM entry WHERE id=?").get(id);
   const old=get("2024:greatsword");
   const gear=id=>JSON.parse(get("2014:"+id).data);
@@ -139,7 +139,7 @@ test("2014 equipment covers document sections and updates only the matching edit
 test("2024 gear preserves starter kit references and isolates document equipment",async t=>{
   const store=local(t,"content");
   const rows=store.db.prepare("SELECT id,name,data FROM entry WHERE id LIKE '2024:%' AND kind IN ('Equipment','Gaming set')").all();
-  assert.equal(rows.length,373);
+  assert.equal(rows.length,375);
   const items=Object.fromEntries(rows.map(r=>[r.id,JSON.parse(r.data)]));
   assert.equal(items["2024:chain-mail"].ac,16);
   assert.equal(items["2024:studded-leather"].dex,true);

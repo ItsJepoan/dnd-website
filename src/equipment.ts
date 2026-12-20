@@ -78,7 +78,9 @@ function backgroundItems(row:Row,text:string,picks:Picks){
       return item.replace("Crystal or Wand",picks["Arcane focus0"]||"Crystal or Wand");
     });
   }
-  const items=splitItems(text.replace(/a bottle of sweet, red juice/i,"a bottle of sweet red juice").replace("a dice set, playing card set, or Three Dragon Ante set","Gaming set")
+  const items=splitItems(text.replace(/\. Also gain a set of common clothes and 1sp\.?$/i,", Common Clothes, 1 SP")
+    .replace(/clothes appropriate to your duties and a pouch/i,"clothes appropriate to your duties, a pouch")
+    .replace(/a bottle of sweet, red juice/i,"a bottle of sweet red juice").replace("a dice set, playing card set, or Three Dragon Ante set","Gaming set")
     .replace("a cast-off military jacket, cap, or scarf","Military clothing")
     .replace("a signet, banner, or seal","a signet / banner / seal"));
   positions[row.name]?.forEach((at,i)=>{
@@ -86,6 +88,8 @@ function backgroundItems(row:Row,text:string,picks:Picks){
     if(pick&&items[at])items[at]=pick;
   });
   return items.map(item=>{
+    if(tool&&/^the tool you choose/i.test(item))return tool;
+    if(tool&&/^a gaming set(?: \(matching your chosen proficiency\))?$/i.test(item))return tool;
     if(tool&&/^(?:a |any one |one )?(?:set of )?(?:artisan.s tools|musical instrument) or (?:gaming set|musical instrument)/i.test(item))return tool;
     if(tool&&/^a disguise kit or a musical instrument/i.test(item))return tool;
     if(tool&&/^a gaming set of your choice/i.test(item))return tool;

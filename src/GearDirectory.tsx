@@ -1,6 +1,6 @@
 import {Quantity} from "./Quantity";
 import {validQuantity} from "./bagRules";
-import {stack,inventoryStats} from "./bagRules";
+import {stack,inventoryStats,equipmentName} from "./bagRules";
 import {CategoryIcon} from "./CategoryIcon";
 import {useState} from "react";
 import {Link,useSearchParams} from "react-router";
@@ -10,7 +10,7 @@ import {Overlay} from "./CreatorDialog";
 import type {CustomItem} from "./equipment";
 import "./gear.css";
 
-type Gear={id:string;name:string;category:string;group:string;source:string;guide?:boolean;
+type Gear={aliases?:string[];id:string;name:string;category:string;group:string;source:string;guide?:boolean;
   stats:Record<string,string>;notes:string[];table?:string[][]};
 type PickItem=(item:CustomItem)=>void;
 
@@ -33,7 +33,7 @@ function GearRow({item,pick}:{item:Gear;pick?:PickItem}){
   const price=stats.Cost||stats.Value||stats["Price per Dose"];
   return <details className="gear-entry" onToggle={e=>setOpen(e.currentTarget.open)}>
     <summary>
-      <span>{pick?stack(item.name).label:item.name}</span>
+      <span>{item.category==="Trinkets"&&!item.aliases?item.name:equipmentName(pick?stack(item.name).label:item.name)}</span>
       <small>{[stats.Roll,stats.Damage,stats["Armor Class (AC)"],price,stats.Weight].filter(v=>v&&v!=="-").join("  ·  ")}</small>
       <ChevronDown size={16}/>
     </summary>
@@ -63,7 +63,7 @@ function Directory({year,pick}:{year:number;pick?:PickItem}){
   const base=items.filter(i=>!category||category===i.category);
   const groups=[...new Set(base.map(i=>i.group))];
   const matches=base.filter(i=>(!group||i.group===group)&&(!query||
-    [i.name,i.category,i.group,i.source,...Object.values(i.stats),...i.notes,...i.table?.flat()??[]].join(" ").toLowerCase().replaceAll("’","'").includes(query)));
+    [i.name,...i.aliases??[],i.category,i.group,i.source,...Object.values(i.stats),...i.notes,...i.table?.flat()??[]].join(" ").toLowerCase().replaceAll("’","'").includes(query)));
   const sections=new Map<string,Map<string,Gear[]>>();
   for(const item of matches){
     if(!sections.has(item.category))sections.set(item.category,new Map());

@@ -1,3 +1,4 @@
+import {useGearNames} from "./useGearNames";
 import {Quantity} from "./Quantity";
 import {validQuantity} from "./bagRules";
 import {MagicPicker} from "./MagicItems";
@@ -60,7 +61,8 @@ function Equip({id,name,type,inventory,save,restricted}:WearProps&{id:string;nam
     onClick={()=>save({...inventory,[piece.slot]:active?undefined:id})}>{active?"Unequip":"Equip"} · {piece.slot==="shield"?"+2":piece.base} AC</button>
 }
 function GearList({items,source,...props}:WearProps&{items:string[];source?:string}){
-  return <ul className="gear-list">{items.map((item,i)=><li key={i}><Package size={17}/><div>{item}<Equip {...props} id={source+":"+i+":"+item} name={item}/></div></li>)}</ul>
+  const label=useGearNames(Number(source?.slice(0,4)));
+  return <ul className="gear-list">{items.map((item,i)=><li key={i}><Package size={17}/><div>{label(item)}<Equip {...props} id={source+":"+i+":"+item} name={item}/></div></li>)}</ul>
 }
 function useEntry(id?:string){
   return useResource<Article>(id?"/api/reference/"+encodeURIComponent(id):"");

@@ -3,7 +3,7 @@ import {DatabaseSync} from "node:sqlite";
 import {readFileSync,readdirSync,writeFileSync} from "node:fs";
 import {classEquipment,backgroundEquipment,kit} from "../src/equipment.ts";
 import {backgroundFields} from "../src/backgroundRules.ts";
-import {catalogueIndex,money,lookup} from "../src/bagRules.ts";
+import {catalogueIndex,money,lookup,packContents} from "../src/bagRules.ts";
 
 const db=new DatabaseSync(":memory:");
 const dir="database/content/migrations/";
@@ -15,6 +15,9 @@ const csv=["Edition,Item,Sources,Category"];
 for(const edition of [2014,2024]){
  const index=catalogueIndex(gear.filter(i=>i.id.startsWith(edition+":")));
  const missing=new Map();
+ for(const entry of new Set(index.values()))for(const {name} of packContents(entry)){
+  if(!lookup(index,name))missing.set(name.toLowerCase(),{name,sources:new Set([entry.name])});
+ }
  for(const row of rows.filter(r=>r.edition===edition)){
   const data=JSON.parse(row.detail),text=kit(data);
   if(!text)continue;
@@ -53,4 +56,4 @@ for(const edition of [2014,2024]){
  }
  console.log(edition,missing.size);
 }
-writeFileSync("equipment-unmatched.csv","\ufeff"+csv.join("\r\n")+"\r\n");
+writeFileSync(process.argv[2]??"equipment-unmatched.csv","\ufeff"+csv.join("\r\n")+"\r\n");

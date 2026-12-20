@@ -881,10 +881,10 @@ test("selected shots and Metamagic spend their own class resource",()=>{
  assert.ok(options.every(t=>t.limit===3&&t.key==="feature:Font of Magic"));
 });
 
-import {packContents,stack,pack as inventoryPack} from "../src/bagRules.ts";
+import {catalogueIndex,lookup,equipmentLabel,packContents,stack,pack as inventoryPack} from "../src/bagRules.ts";
 test("all packs have edition-specific, individually transferable contents",()=>{
  const packs=db.prepare("SELECT name,data FROM entry WHERE kind='Equipment' AND name LIKE '% Pack'").all();
- assert.equal(packs.length,14);
+ assert.equal(packs.length,15);
  for(const row of packs){
    const entry={name:row.name,...JSON.parse(row.data)};
    const contents=packContents(entry);
@@ -895,7 +895,7 @@ test("all packs have edition-specific, individually transferable contents",()=>{
    const [pack]=load({});
    const torches=pack.contents.find(c=>/^torches$/i.test(c.name));
    assert.equal(torches.quantity,10);
-   assert.ok(pack.contents.some(c=>entry.edition===2014?c.name==="50 feet of hempen rope"&&c.quantity===1:c.name==="Caltrops"));
+   assert.ok(pack.contents.some(c=>entry.edition===2014?c.name==="50 Feet of Hempen Rope"&&c.quantity===1:c.name==="Caltrops"));
    const [partial]=load({unpacked:{[torches.key]:3}});
    assert.equal(partial.contents.find(c=>c.key===torches.key).quantity,7);
    assert.deepEqual(load({discarded:{kit:1}}),[]);
@@ -910,4 +910,25 @@ test("stack sizes include ammunition bundles and separate quivers",()=>{
  const rows=inventoryPack(items,[],[],[ammo],undefined,{discarded:{"kit:ammo":1,added:19}});
  assert.deepEqual(rows.map(i=>i.quantity),[1,19,1]);
  assert.equal(rows[2].stacked,true);
+});
+
+test("starting gear, aliases and every pack component resolve in the correct edition",()=>{
+ for(const year of [2014,2024]){
+   const rows=db.prepare("SELECT id,name,data FROM entry WHERE kind='Equipment' AND id LIKE ?").all(year+":%")
+     .map(r=>({...JSON.parse(r.data),id:r.id,name:r.name}));
+   const index=catalogueIndex(rows);
+   for(const text of ["A crowbar","an CROWBAR","Crowbar"]){
+     assert.equal(lookup(index,text)?.id,year+":crowbar");
+     assert.equal(equipmentLabel(text,index),"Crowbar");
+   }
+   for(const r of rows){
+     for(const part of packContents(r))assert.equal(lookup(index,part.name)?.edition,year,r.name+" / "+part.name);
+     for(const alias of r.aliases??[])assert.equal(lookup(index,alias)?.id,r.id,alias);
+   }
+   if(year===2014){
+     assert.equal(equipmentLabel("three small knives",index),"3 × Small Knife");
+     assert.equal(lookup(index,"a set of rusty manacles")?.name,"Manacles");
+     assert.equal(lookup(index,"A monster hunter’s pack")?.stats.Contents.includes("3 Wooden Stakes"),true);
+   }
+ }
 });
