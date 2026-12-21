@@ -1,4 +1,4 @@
-import {useState,type FormEvent} from "react";
+import {lazy,Suspense,useState,type FormEvent} from "react";
 import {Link,useNavigate,useSearchParams} from "react-router";
 import {Avatar} from "./Avatar";
 import {Eye,EyeOff,ArrowLeft,Send,X,UserMinus,Bell,BookOpen,ChevronDown,ChevronRight,Crown,Plus,UserPlus,Users} from "lucide-react";
@@ -10,6 +10,7 @@ import {incoming,invited,refreshParty,useSocial,type Social,type DMPC,type Party
 
 type Player={name:string;id:string};
 type Hero={unfinished?:number;id:string;name:string;level:number;image?:string;builder:number;dead:number;classes:{name?:string}[]};
+const MonsterPanel=lazy(()=>import("./Bestiary"));
 const url=(id:string)=>"/campaigns?party="+encodeURIComponent(id);
 const join=(id:string)=>"/campaigns?join="+encodeURIComponent(id);
 
@@ -185,6 +186,7 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
                   {m.ownSheet&&<Link to={"/dashboard?"+(m.builder?"sheet":"character")+"="+encodeURIComponent(m.ownSheet)}>My sheet</Link>}
                 </div>)}
               </section>
+              {!!campaign.owner&&<Suspense fallback={<p>Loading monsters…</p>}><MonsterPanel key={id} panel={campaign}/></Suspense>}
               {(!!campaign.owner||companions.length>0)&&<section className="party-panel">
                 <div className="roster-heading">
                   <h2><Crown/> DMPCs · {companions.length}</h2>

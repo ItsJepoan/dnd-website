@@ -3,7 +3,7 @@ import type {Article,Row} from "./Compendium";
 import {artisan,instruments} from "./classRules.ts";
 
 export type CustomItem={quantity?:number;id:string;name:string;image:string;type:string;description:string;magicId?:string;edition?:number;active?:boolean;variant?:string;grants?:string[]};
-export type Inventory={kitMagic?:Record<string,Partial<Pick<CustomItem,"active"|"variant"|"grants"|"type">>>;armor?:string;shield?:string;items:CustomItem[];classId?:string;picks:Record<string,string>};
+export type Inventory={notes?:Record<string,string>;kitMagic?:Record<string,Partial<Pick<CustomItem,"active"|"variant"|"grants"|"type">>>;armor?:string;shield?:string;items:CustomItem[];classId?:string;picks:Record<string,string>};
 type Picks=Record<string,string>;
 type Choice={key:string;label:string;options:string[]};
 export function kit(article?:Article){

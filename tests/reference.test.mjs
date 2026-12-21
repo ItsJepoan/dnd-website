@@ -26,6 +26,39 @@ test("all reference entries have readable text and a source", () => {
   }
 });
 
+test("spell cards preserve saved IDs and separate the two editions",()=>{
+  const spells=db.prepare("SELECT id,edition,detail FROM article WHERE section='Spells'").all();
+  const byId=new Map(spells.map(s=>[s.id,JSON.parse(s.detail)]));
+  for(const [year,count] of [[2014,487],[2024,456]]){
+    const cards=spells.filter(s=>s.edition===year&&byId.get(s.id).spellCard);
+    assert.equal(cards.length,count);
+    for(const {id} of cards){
+      const card=byId.get(id);
+      assert.equal(card.spellUrl,undefined,id);
+      for(const field of ["School","Duration","Range","Components","Casting","Classes"])assert.ok(card.facts[field],id);
+      assert.ok(card.blocks.some(([,body])=>body.trim()),id);
+    }
+  }
+  assert.equal(byId.get("2014-Spells-acid-splash-phb").facts.School,"Conjuration");
+  assert.equal(byId.get("2024-Spells-acid-splash-xphb").facts.School,"Evocation");
+  assert.ok(Object.keys(byId.get("2024-Spells-confusion-xphb").tables).length);
+});
+
+test("feat imports retain edition IDs, prerequisites and playtest sources",()=>{
+  const feats=db.prepare("SELECT id,edition,name,source,topic,detail FROM article WHERE section='Feats'").all();
+  const imported=feats.filter(f=>f.source!=="DMG"&&JSON.parse(f.detail).featCard);
+  assert.equal(imported.filter(f=>f.edition===2014).length,99);
+  assert.equal(imported.filter(f=>f.edition===2024).length,159);
+  assert.equal(imported.filter(f=>f.source==="UA24").length,8);
+  assert.equal(imported.filter(f=>f.name==="Dwarven Fortitude").length,1);
+  assert.equal(imported.filter(f=>f.name==="Spell Resistant").length,1);
+  const facts=id=>JSON.parse(feats.find(f=>f.id===id).detail).facts;
+  assert.equal(facts("2014-Feats-actor-phb").Prerequisite,undefined);
+  assert.match(facts("2024-Feats-actor-xphb").Prerequisite,/Charisma 13/);
+  assert.equal(facts("2024-Feats-boon-of-the-bandit-king-ua")["Prerequisite tags"],"Level 19+");
+  assert.equal(db.prepare("SELECT count(*) n FROM article WHERE lower(detail) LIKE '%aidedd.org%'").get().n,0);
+});
+
 test("handbook sections remain populated independently", () => {
   const count = db.prepare(
     "SELECT count(*) AS n FROM article WHERE edition=? AND source=? AND section=?"
@@ -298,7 +331,21 @@ test("2014 races exclude DMG NPCs while retaining playable printings", () => {
   assert.deepEqual(races.filter(r => r.name === "Eladrin Elf").map(r => r.source), ["MTF"]);
   assert.deepEqual(races.filter(r => r.name === "Aarakocra").map(r => r.source).sort(), ["EEPC", "MPMM"]);
 });
-import { allowed, classPlan } from "../src/classRules.ts";
+import { allowed, classPlan, eligible } from "../src/classRules.ts";
+
+test("2014 DM boons stay separate from 2024 level 19 feat options",()=>{
+  const boons=db.prepare("SELECT *,json_extract(detail,'$.facts') featFacts FROM article WHERE section='Feats' AND topic='Epic boon'").all();
+  const classic=boons.filter(r=>r.edition===2014);
+  assert.equal(classic.length,26);
+  for(const row of classic){
+    assert.equal(row.source,"DMG");
+    assert.match(JSON.parse(row.featFacts).Prerequisite,/Level 20/);
+    assert.equal(eligible(row,20,[],{},true,true),false);
+  }
+  assert.match(classic.find(r=>r.name==="Boon of Fortitude").summary,/40/);
+  const revised=boons.find(r=>r.edition===2024&&r.name==="Boon of Fortitude");
+  assert.equal(eligible(revised,19,[],{},true,true),true);
+});
 const classRows=db.prepare("SELECT *, source AS title, json_extract(detail,'$.facts.Classes') classes, json_extract(detail,'$.facts') featFacts FROM article").all();
 function plan(name,level,picks={},edition=2024){
   const row=classRows.find(r=>r.name===name&&r.edition===edition&&r.section==="Classes");

@@ -671,7 +671,7 @@ function CharacterLibrary() {
             <Link className="action" to="?view=new"><Plus size={17}/>Create Character</Link>
           </div>
           {notice&&<p role="alert">{notice}</p>}
-          <p className="mb-5 text-zinc-400">{list.length?"Star a character to pin it to Home.":"Create your first character to start your collection."} <Link to="?view=champion">Level 4 Champion builder →</Link></p>
+          <p className="mb-5 text-zinc-400">{list.length?"Star a character to pin it to Home.":"Create your first character to start your collection."}</p>
           <div className="grid gap-4 sm:grid-cols-2">
             {list.map((ch) => (
               <article className="folio hero-card" key={(ch.builder?"build:":"legacy:")+ch.id}>

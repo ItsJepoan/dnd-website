@@ -81,3 +81,8 @@
 .book-table tr>*:first-child {position:sticky;left:0;background:#292326}
 .book-table th:first-child {z-index:2}
 .book-table .features {min-width:14rem;text-align:left}
+.feat-details h3,.feat-details strong,.feat-details dt{color:#efbd70}
+.feat-details h3{font:600 1.15rem Georgia,serif;margin:1rem 0 .4rem}
+.feat-details p{margin:.65rem 0;line-height:1.55}
+.feat-details dl{display:flex;flex-wrap:wrap;gap:.8rem 1.5rem;margin:.75rem 0}
+.feat-details dt{font-size:.8rem;letter-spacing:.04em;text-transform:uppercase}

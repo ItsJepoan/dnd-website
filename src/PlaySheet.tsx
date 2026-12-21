@@ -34,11 +34,7 @@ export type SheetProps=Pick<ReviewProps,"profile"|"ctx"|"rows"|"rules"|"inventor
  abilities:ReactNode;classInfo:ReactNode;origins:ReactNode;
 };
 const tabs=["Home","Class","Origin","Equipment","Spells","Actions"];
-function SpellText({id}:{id:string}){
- const {data,failed}=useResource<Article>("/api/reference/"+encodeURIComponent(id));
- return data?<div><p>{Object.values(data.facts).join(" · ")}</p><p>{data.summary}</p>
- {data.blocks.map(([h,b],i)=>b!==data.summary&&<p key={i}><strong>{h}</strong> {b}</p>)}</div>:failed?"Details unavailable":"Loading…";
-}
+import {SpellText} from "./SpellCard";
 
 export default function PlaySheet(props:SheetProps){
  const {session,ctx,mods,ac,hp,result,spells,action,banner,abilities,classInfo,origins}=props;
@@ -253,7 +249,7 @@ export default function PlaySheet(props:SheetProps){
     const timed=!!effectText(effect)||effect.concentration||!!effect.duration&&!/instantaneous/i.test(effect.duration);
     return <article className="play-row" key={name}>
      <div><strong>{name}</strong><small> · {d.name==="Crown Of Whirling Comets"?"DC 16 · ":""}{cost?d.charges?cost+" charge"+(cost===1?"":"s"):left+" / 1 use":"At will"}</small>
-     {row&&<details><summary>Spell details</summary>{expanded.includes(row.id)?<SpellText id={row.id}/>:<button onClick={()=>expand([...expanded,row.id])}>Show rules</button>}</details>}</div>
+     {row&&<details><summary>Spell details</summary>{expanded.includes(row.id)?<SpellText row={row}/>:<button onClick={()=>expand([...expanded,row.id])}>Show rules</button>}</details>}</div>
      <form onSubmit={e=>{
        e.preventDefault();
        const form=new FormData(e.currentTarget);
@@ -315,7 +311,15 @@ export default function PlaySheet(props:SheetProps){
 
      return <article className="play-row" key={i.id}>
        {i.custom?.image&&<img src={i.custom.image} alt=""/>}
-       <ItemInfo item={i}/>
+       <ItemInfo item={i} note={armorOnly||removed?undefined:{
+         value:inv.notes?.[i.id]??"",busy:saving,
+         save:value=>{
+           const notes={...inv.notes};
+           if(value)notes[i.id]=value;
+           else delete notes[i.id];
+           return session.save({inventory:{...inv,notes}});
+         }
+       }}/>
        {removed?<button onClick={()=>apply({...p,removed:p.removed.filter(id=>id!==i.id)},"Restored "+i.name)}>Restore</button>:<>
         {piece&&<button aria-label={(worn?"Unequip ":"Equip ")+i.name} disabled={piece.slot==="armor"&&ctx.race?.row.name==="Tortle"} onClick={()=>apply(!worn&&piece.slot==="armor"?endEffects(p,e=>e.name==="Mage Armor"):p,(worn?"Unequipped ":"Equipped ")+i.name,{inventory:{...inv,[piece.slot]:worn?undefined:i.id}})}>{worn?"Unequip":"Equip"} · {piece.base} AC</button>}
         {!armorOnly&&<>
@@ -341,7 +345,11 @@ export default function PlaySheet(props:SheetProps){
      {!armorOnly&&<button onClick={()=>editItem({id:"",name:"",type:"",image:"",description:""})}><Plus size={16}/>Create Custom Item</button>}</div>
      {(legacyGear.failed||modernGear.failed)&&<p role="alert">Some catalogue descriptions could not load.</p>}
      {armorOnly?(armor.length?armor:<p>No armor or shields in your inventory.</p>):
-       <Bag remove={remove} take={take} changes={p.coinChanges} adjust={(coin,delta)=>apply({...p,coinChanges:{...p.coinChanges,[coin]:(p.coinChanges?.[coin]??0)+delta}},(delta>0?"+":"")+delta+" "+coin)} items={gear} render={render} removed={p.removed} equipped={id=>inv.armor===id||inv.shield===id}/>}
+       <Bag remove={remove} take={take} changes={p.coinChanges} adjust={async(coin,delta)=>{
+         if(saving)return false;
+         const coinChanges={...p.coinChanges,[coin]:(p.coinChanges?.[coin]??0)+delta};
+         return !!await session.save({play:note({...p,coinChanges},(delta>0?"+":"")+delta+" "+coin)});
+       }} items={gear} render={render} removed={p.removed} equipped={id=>inv.armor===id||inv.shield===id}/>}
    </div>
  }
  function counter(key:string,limit:number,name:string,short=false,cost=1){
@@ -419,7 +427,7 @@ export default function PlaySheet(props:SheetProps){
        <details onToggle={e=>{
          const isOpen=e.currentTarget.open;
          expand(names=>isOpen?[...names,s.name]:names.filter(n=>n!==s.name));
-       }}><summary>{s.name}</summary>{s.row&&expanded.includes(s.name)&&<SpellText id={s.row.id}/>}</details>
+       }}><summary>{s.name}</summary>{s.row&&expanded.includes(s.name)&&<SpellText row={s.row}/>}</details>
        <small>{s.sources.join(" · ")}</small>
        {!unprepared&&timed&&<label className="spell-target"><input type="checkbox" checked={self} disabled={armored}
           onChange={ev=>target({...targets,[key]:ev.target.checked})}/>
@@ -462,7 +470,7 @@ export default function PlaySheet(props:SheetProps){
        return <div key={e.name}>
          <div><strong>{e.name}</strong> <small>{e.name==="False Life"&&e.edition===2024?"Until spent or long rest":e.duration}{e.concentration?" · Concentration":""}</small>
            <p>{!e.other&&e.name==="Mage Armor"&&ac.armor?"Inactive while wearing armor":effectText(e)}{e.name===p.tempSource?" · "+p.temp+" HP left":""}</p>
-           {source&&<details open={!effectText(e)}><summary>Spell details</summary><SpellText id={source.id}/></details>}
+           {source&&<details open={!effectText(e)}><summary>Spell details</summary><SpellText row={source}/></details>}
          </div>
          <button aria-label={"End "+e.name} disabled={down||saving} onClick={()=>apply(endEffects(p,a=>a===e),"Ended "+e.name)}>End effect</button>
        </div>

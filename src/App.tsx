@@ -15,6 +15,7 @@ import Settings from "./Settings";
 import Library from "./Library";
 
 import {useSocial,incoming,invited,refreshParty,type Social} from "./social";
+const Bestiary=lazy(()=>import("./Bestiary"));
 const Campaigns=lazy(()=>import("./Campaigns"));
 
 function App() {
@@ -113,7 +114,7 @@ function Layout() {
   const admin = user?.role === "admin";
   const params = new URLSearchParams(search);
   const next = params.get("next");
-  const destination = next==="/magic-items" || next?.startsWith("/magic-items?") || next==="/equipment" || next?.startsWith("/equipment?") || next==="/dashboard" || next==="/compendium" || next?.startsWith("/compendium?") || next==="/info" || next === "/admin" || next === "/settings" || next?.startsWith("/dashboard?") || next==="/notifications" || next==="/friends" || next==="/campaigns" || next?.startsWith("/campaigns?")
+  const destination = next==="/bestiary" || next?.startsWith("/bestiary?") || next==="/magic-items" || next?.startsWith("/magic-items?") || next==="/equipment" || next?.startsWith("/equipment?") || next==="/dashboard" || next==="/compendium" || next?.startsWith("/compendium?") || next==="/info" || next === "/admin" || next === "/settings" || next?.startsWith("/dashboard?") || next==="/notifications" || next==="/friends" || next==="/campaigns" || next?.startsWith("/campaigns?")
     ? next : "/";
   const login = pathname === "/login" || pathname === "/login/";
 
@@ -124,11 +125,12 @@ function Layout() {
     return () => clearTimeout(timer);
   }, [data, refetch]);
 
-  function protectedPage(path: "/magic-items" | "/equipment" | "/compendium" | "/info" | "/dashboard" | "/admin" | "/settings" | "/campaigns") {
+  function protectedPage(path: "/bestiary" | "/magic-items" | "/equipment" | "/compendium" | "/info" | "/dashboard" | "/admin" | "/settings" | "/campaigns") {
     if (!user) {
-      const target = (path === "/dashboard" || path==="/campaigns" || path==="/compendium" || path==="/equipment" || path==="/magic-items") && search ? encodeURIComponent(path + search) : path;
+      const target = (path==="/bestiary" || path === "/dashboard" || path==="/campaigns" || path==="/compendium" || path==="/equipment" || path==="/magic-items") && search ? encodeURIComponent(path + search) : path;
       return <Navigate replace to={"/login?next=" + target + (wasSignedIn ? "&expired=1" : "")} />;
     }
+    if(path==="/bestiary")return <Suspense fallback={<p>Loading bestiary…</p>}><Bestiary key={user.id} campaigns={social.data?.campaigns}/></Suspense>;
     if(path==="/magic-items")return <MagicPage/>;
     if(path==="/equipment")return <EquipmentPage/>;
     if(path==="/info")return <Info admin={admin}/>;
@@ -162,6 +164,7 @@ function Layout() {
               <NavLink to="/compendium">Compendium</NavLink>
               <NavLink to="/equipment">Equipment</NavLink>
               <NavLink to="/magic-items">Magic Items</NavLink>
+              <NavLink to="/bestiary">Bestiary</NavLink>
               <NavLink to="/info">Info &amp; Contact</NavLink>
               {admin && <NavLink className="admin-tab" to="/admin"><Shield size={15}/>Administration</NavLink>}
             </nav>}
@@ -180,6 +183,7 @@ function Layout() {
             <Route path="/" element={<Home user={user??undefined} admin={admin}/>} />
             <Route path="/login" element={user ? <Navigate replace to={destination} />
               : <Login destination={destination} expired={params.has("expired")} />} />
+            <Route path="/bestiary" element={protectedPage("/bestiary")} />
             <Route path="/magic-items" element={protectedPage("/magic-items")} />
             <Route path="/equipment" element={protectedPage("/equipment")} />
             <Route path="/info" element={protectedPage("/info")} />

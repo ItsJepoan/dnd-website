@@ -1,0 +1,56 @@
+.bestiary{max-width:70rem;margin:auto;padding:clamp(1rem,4vw,3rem);color:#ede2d1;overflow-wrap:anywhere}
+.bestiary h1{font: bold clamp(2rem,4vw,3.2rem) Georgia,serif;margin:.5rem 0 1.25rem}
+.bestiary h1 small{font:500 1rem system-ui;letter-spacing:.14em;color:#d9af72}
+.beast-tools,.beast-tools a{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+.beast-tools{margin-bottom:1rem}
+.bestiary a,.beast-tools button:not(.action){color:#f6ba59}
+.beast-tools :is(input,select,button:not(.action)){border:1px solid #554638;background:#1e1b20;border-radius:.5rem;padding:.55rem .8rem;max-width:100%;min-width:0}
+.beast-tools input{flex:1 1 16rem}
+.creature-list{margin-top:.7rem;border:1px solid #493e38;border-radius:.7rem;overflow:hidden}
+.creature-list a{display:grid;grid-template-columns:2fr 1fr 4rem auto;align-items:center;gap:.5rem;padding:.7rem 1rem;background:#19171a;color:#ffefda}
+.creature-list a+a{border-top:1px solid #393135}
+.creature-list a:hover,.creature-list a:focus-visible{background:#31261f;outline-offset:-2px}
+.creature-list span{text-transform:capitalize;color:#b9afb0;font-size:.88rem}
+.creature-list small,.creature-list svg{color:#ebbc75}
+.creature{display:grid;align-items:start;gap:1.75rem;max-width:45rem}
+.creature.illustrated{max-width:none;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.creature img{width:100%;max-height:70vh;object-fit:contain;background:#19171a;border:1px solid #634e34;border-radius:.9rem}
+.monster-card{background:linear-gradient(130deg,#231f22,#141318);color:#ede6dc;padding:clamp(.85rem,2vw,1.4rem);border:1px solid #574535;border-radius:.9rem;font-size:.94rem;line-height:1.5}
+.bestiary>a{display:inline-block;margin-bottom:1rem}
+.monster-card header i,.monster-card footer{color:#c8bfb4}
+.monster-card b,.monster-card summary svg,.creature-stats small{color:#efbd70}
+.monster-card h2,.monster-card h3{font:bold 2rem Georgia,serif;color:#fff0d6}
+.monster-card h3{font-size:1.3rem;margin-bottom:.5rem}
+.monster-card section{margin-top:1rem}
+.monster-vitals,.creature-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem}
+.monster-vitals div,.creature-stats{padding:.6rem;background:linear-gradient(120deg,#32271e,#221e1e);border:1px solid #60482d;border-radius:.55rem}
+.monster-vitals b,.creature-stats b{display:block;font:600 .76rem system-ui;letter-spacing:.045em;text-transform:uppercase;margin-bottom:.2rem}
+.creature-stats{grid-template-columns:repeat(6,1fr);text-align:center;gap:0}
+.creature-stats div+div{border-left:1px solid #524335}
+.monster-facts div{display:grid;grid-template-columns:34% 1fr;gap:.45rem;padding:.38rem 0;border-bottom:1px solid #3c3533}
+.monster-card summary{display:flex;align-items:center;gap:.4rem;font-weight:600;cursor:pointer;padding:.55rem .65rem}
+.monster-card summary svg{flex:none}
+.monster-card details[open] svg{transform:rotate(90deg)}
+.monster-card details{border:1px solid #493e38;border-radius:.45rem;background:#151417;margin-top:.32rem}
+.monster-card details:hover,.monster-card details[open]{border-color:#977042}
+.monster-card p{white-space:pre-line;padding:.35rem 0 .7rem;color:#d9d3cd}
+.monster-card details p{padding:.1rem .8rem .75rem 2rem}
+.monster-card footer{font-size:.82rem;margin-top:.85rem;border-top:1px solid #493e38;padding-top:.7rem}
+@media(max-width:480px){
+ .monster-vitals,.monster-facts div{grid-template-columns:1fr;gap:.25rem}
+ .monster-vitals b{display:inline-block;min-width:40%}
+}
+@media(max-width:750px){
+ .creature.illustrated{grid-template-columns:100%}
+ .creature img{max-height:24rem}
+ .creature-list a{grid-template-columns:1fr auto auto;padding:.65rem}
+ .creature-list span{display:none}
+ .creature-stats small{display:block}
+ .beast-tools select{flex:auto}
+}
+.monster-editions{display:inline-flex;gap:.2rem;padding:.2rem;margin:.5rem 0 1rem;border:1px solid #554638;background:#19171a;border-radius:.65rem}
+.monster-editions a{color:#ebd9bd;padding:.42rem 1.15rem;border:0;border-radius:.45rem;font-weight:600}
+.monster-editions a[aria-current]{background:#f6ba59;color:#211609}
+.monster-card header small{font-weight:600;color:#f6ba59;letter-spacing:.07em}
+.creature-stats span{display:block;color:#ede2d1;font-size:.78rem;margin-top:.25rem}
+@media(max-width:480px){.creature-stats:has(span){grid-template-columns:repeat(3,1fr);row-gap:.8rem}.creature-stats div:nth-child(4){border-left:0}}

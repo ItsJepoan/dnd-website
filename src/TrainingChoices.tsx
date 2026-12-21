@@ -1,3 +1,4 @@
+import {FeatDetails} from "./FeatDetails";
 import {createPortal} from "react-dom";
 import {useResource} from "./useResource";
 import type {Article} from "./Compendium";
@@ -13,6 +14,7 @@ import type {Field,Option} from "./classRules";
 function ReferenceDetails({id}:{id:string}){
  const {data,failed}=useResource<Article>("/api/reference/"+encodeURIComponent(id));
  if(!data)return <p>{failed?"Unable to load rules.":"Loading…"}</p>;
+ if(data.featCard||data.facts.Category&&id.includes("-Feats-"))return <FeatDetails data={data}/>;
  return <><p>{data.summary}</p>{data.blocks.map(([heading,body],i)=>body.trim()!==data.summary.trim()&&
    <div key={i}><strong>{heading}</strong><p style={{whiteSpace:"pre-line"}}>{body}</p></div>)}</>
 }

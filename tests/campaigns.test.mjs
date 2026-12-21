@@ -47,6 +47,23 @@ test("campaign invites, character ownership, DM visibility and replacement after
   await send("dm",create,403);
   await send("admin",grant);
   const {campaign}=await send("dm",create);
+  await t.test("only the campaign owner can manage and read saved monsters",async()=>{
+    const path="party/"+campaign+"/monsters";
+    const add={type:"addMonster",campaign,monster:"2014-rat"};
+    const remove={...add,type:"removeMonster"};
+    await send("dm",{...add,monster:"unknown"},400);
+    await send("a",add,409);
+    await send("dm",add);
+    await send("dm",add,409);
+    await send("admin",remove,409);
+    assert.equal((await request("a",path)).status,403);
+    assert.deepEqual(await (await request("dm",path)).json(),[add.monster]);
+    await send("dm",{...add,monster:"2024-rat"});
+    await send("dm",remove);
+    assert.deepEqual(await (await request("dm",path)).json(),["2024-rat"]);
+    await send("dm",{...remove,monster:"2024-rat"});
+    assert.deepEqual(await (await request("dm",path)).json(),[]);
+  });
   const save=(owner,id,dead=false)=>{
     for(const stmt of sheetStatements(store,owner,id,{name:id,training:{level:1},play:{fails:dead?3:0}}))stmt.run();
   };
@@ -120,6 +137,8 @@ test("campaign invites, character ownership, DM visibility and replacement after
   assert.equal((await (await request("b",party)).json()).length,2);
   for(const viewer of ["admin","b","stranger"])assert.equal((await request(viewer,sheet)).status,404);
   assert.equal((await (await request("dm",sheet)).json()).name,"hero");
+  assert.equal((await request("a",party+"/monsters")).status,403);
+  await send("a",{type:"addMonster",campaign,monster:"2014-rat"},409);
   const replace={...join,sheet:"reserve"};
   await send("a",replace,409);
   save("a","hero",true);

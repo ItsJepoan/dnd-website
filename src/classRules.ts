@@ -7,7 +7,7 @@ import type { Article, Row } from "./Compendium";
 export type ClassDraft = {specialization?:{id:string;picks:Record<string,string>};level:number; picks:Record<string,string>};
 export type Rules = {edition:2014|2024|"mixed";noUA:boolean};
 export function allowed(row:Row,rules:Rules){
-  return (rules.edition==="mixed"||rules.edition===row.edition)&&(!rules.noUA||row.source!=="UA");
+  return (rules.edition==="mixed"||rules.edition===row.edition)&&(!rules.noUA||!["UA","UA24"].includes(row.source));
 }
 export type Option = {id:string;name:string;detail?:string;title?:string};
 export type Field = {key:string;label:string;options:Option[];blocked?:Option[];later?:boolean};
@@ -29,7 +29,8 @@ export function eligible(feat:Row, level:number, previous:string[], facts:Articl
   if(!feat.featFacts||feat.name==="Ability Score Improvement")return false;
   const f=JSON.parse(feat.featFacts);
   if(previous.includes(feat.name)&&f.Repeatable!=="Yes")return false;
-  if(feat.topic==="Epic boon"&&level<19)return false;
+  // 2014 boons are DM awards, never ordinary improvement picks.
+  if(feat.topic==="Epic boon"&&(feat.edition===2014||level<19))return false;
   if(feat.name==="Boon of Spell Recall"&&!caster)return false;
   if(["Boon of Siberys","Potent Dragonmark"].includes(feat.name)&&!previous.some(n=>n.startsWith("Mark of ")))return false;
   if(feat.topic==="Fighting style"&&!style)return false;

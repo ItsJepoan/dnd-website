@@ -1,13 +1,26 @@
-import {Trash2,Backpack,ChevronDown,Sparkles,Wallet} from "lucide-react";
+import {Info,StickyNote,Trash2,Backpack,ChevronDown,Sparkles,Wallet} from "lucide-react";
 import {CategoryIcon} from "./CategoryIcon";
 import {inventoryStats,coins,type Packed} from "./bagRules";
-import type {ReactNode} from "react";
+import {useState,type ReactNode} from "react";
 import "./bag.css";
 
-export function Bag({remove,take,items,render,removed,equipped,changes,adjust}:{remove:(i:Packed)=>void;take:(i:Packed,part:Packed["contents"][number],count:number)=>void;changes?:Record<string,number>;adjust:(coin:string,delta:number)=>void;items:Packed[];render:(i:Packed)=>ReactNode;removed:string[];equipped:(id:string)=>boolean}){
+export function Bag({remove,take,items,render,removed,equipped,changes,adjust}:{remove:(i:Packed)=>void;take:(i:Packed,part:Packed["contents"][number],count:number)=>void;changes?:Record<string,number>;adjust:(coin:string,delta:number)=>Promise<boolean>;items:Packed[];render:(i:Packed)=>ReactNode;removed:string[];equipped:(id:string)=>boolean}){
  const active=items.filter(i=>!removed.includes(i.id));
  // Contents stay in the wallet when the empty pouch is removed.
  const cash=items.filter(i=>i.item||!removed.includes(i.id));
+ const [rates,showRates]=useState(false);
+ const [currency,selectCoin]=useState<typeof coins[number]>("GP");
+ const [amount,setAmount]=useState("");
+ const balance=(coin:typeof coins[number])=>Math.max(0,cash.reduce((sum,i)=>sum+i.wallet[coin],0)+(changes?.[coin]??0));
+ const available=balance(currency);
+ const quantity=Number(amount);
+ const valid=/^\d+$/.test(amount)&&Number.isSafeInteger(quantity)&&quantity>0;
+ const canAdd=valid&&Number.isSafeInteger(available+quantity);
+ const canPay=valid&&quantity<=available;
+ async function transfer(sign:1|-1){
+   if(sign===1?!canAdd:!canPay)return;
+   if(await adjust(currency,sign*quantity))setAmount("");
+ }
  const groups=new Map<string,Packed[]>();
  for(const i of active){
    if(!i.item||i.category==="Valuables")continue;
@@ -45,12 +58,29 @@ export function Bag({remove,take,items,render,removed,equipped,changes,adjust}:{
  return <div className="bag">
    <div className="bag-top"><Backpack size={21}/> Inventory <small>{active.filter(i=>i.item).length} entries</small></div>
    <section className="wallet">
-    <div className="bag-top"><Wallet size={19}/> Wallet</div>
+    <div className="bag-top"><Wallet size={19}/> Wallet
+      <button className="coin-info" type="button" aria-label="Coin exchange rates" title="Coin exchange rates" aria-expanded={rates} onClick={()=>showRates(!rates)}><Info size={17}/></button>
+    </div>
+    {rates&&<div className="coin-rates">
+      <span><b>10 CP</b> <i>=</i> 1 SP</span>
+      <span><b>5 SP</b> <i>=</i> 1 EP</span>
+      <span><b>2 EP</b> <i>=</i> 1 GP</span>
+      <span><b>10 GP</b> <i>=</i> 1 PP</span>
+    </div>}
     <div className="coin-strip">{coins.map(c=>{
-      const total=Math.max(0,cash.reduce((a,i)=>a+i.wallet[c],0)+(changes?.[c]??0));
+      const total=balance(c);
       return <span key={c}><b>{total}</b>{c}<div><button aria-label={"Subtract "+c} disabled={total<1} onClick={()=>adjust(c,-1)}>−</button>
-        <button aria-label={"Add "+c} onClick={()=>adjust(c,1)}>+</button></div></span>
+        <button aria-label={"Add "+c} disabled={!Number.isSafeInteger(total+1)} onClick={()=>adjust(c,1)}>+</button></div></span>
     })}</div>
+    <div className="wallet-transfer" role="group" aria-label="Adjust wallet">
+      <input type="text" inputMode="numeric" placeholder="Amount" aria-label="Coin amount" value={amount} onChange={e=>setAmount(e.target.value)}/>
+      <select aria-label="Currency" value={currency} onChange={e=>selectCoin(e.target.value as typeof currency)}>
+        {coins.map(c=><option key={c}>{c}</option>)}
+      </select>
+      <button type="button" disabled={!canPay} onClick={()=>transfer(-1)}>− Pay</button>
+      <button type="button" disabled={!canAdd} onClick={()=>transfer(1)}>+ Add</button>
+      {amount&&(!valid||!canPay)&&<small role="status">{valid?"You have "+available+" "+currency+" available to pay.":"Enter a positive whole number."}</small>}
+    </div>
     {cash.filter(i=>i.rollGold).map(render)}
     {active.filter(i=>i.category==="Valuables"&&i.item).map(row)}
    </section>
@@ -64,9 +94,30 @@ export function Bag({remove,take,items,render,removed,equipped,changes,adjust}:{
  </div>
 }
 
-export function ItemInfo({item:i}:{item:Packed}){
+type NoteProps={value:string;busy:boolean;save:(value:string)=>Promise<boolean|undefined>};
+
+function ItemNote({name,value,busy,save}:NoteProps&{name:string}){
+ const [draft,setDraft]=useState<string>();
+ const label=(value?"Edit note for ":"Add note to ")+name;
+ async function commit(text:string){
+   if(!busy&&await save(text.trim()))setDraft(undefined);
+ }
+ if(draft===undefined)return <div className="gear-note">
+   <button type="button" className="note-icon" aria-label={label} title={label} onClick={()=>setDraft(value)}><StickyNote size={16}/></button>
+   {value&&<p>{value}</p>}
+ </div>;
+ return <form className="note-editor" onSubmit={e=>{e.preventDefault();void commit(draft)}}>
+   <textarea aria-label={"Note for "+name} autoFocus rows={3} maxLength={4000} placeholder="Write an item note…" value={draft} disabled={busy} onChange={e=>setDraft(e.target.value)}/>
+   <button type="submit" disabled={busy||!draft.trim()||draft.trim()===value}>Save note</button>
+   <button type="button" disabled={busy} onClick={()=>setDraft(undefined)}>Cancel</button>
+   {value&&<button type="button" disabled={busy} onClick={()=>void commit("")}>Delete note</button>}
+ </form>
+}
+
+export function ItemInfo({item:i,note}:{item:Packed;note?:NoteProps}){
  const d=i.entry;
  return <div className="bag-info">
+  {note&&<ItemNote name={i.item} {...note}/>}
   <small>{[i.source,i.edition,d?.source].filter(Boolean).join(" · ")}</small>
   <strong>{i.item||i.name}{i.relic&&d?" · "+d.name.replace(/ \(\d+\)$/,""):""}</strong>
   {d&&!i.contents.length&&<>

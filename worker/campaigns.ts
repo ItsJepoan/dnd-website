@@ -1,3 +1,4 @@
+import {monsterIds} from "../shared/monsterIds.ts";
 import {Hono} from "hono";
 import {z} from "zod";
 import type {AuthSession} from "./auth/index.js";
@@ -24,6 +25,7 @@ const action=z.discriminatedUnion("type",[
   z.object({type:z.literal("request"),name:z.string().trim().min(1).max(150)}),
   z.object({type:z.literal("respond"),sender:id,accept:z.boolean()}),
   z.object({type:z.literal("create"),name:z.string().trim().min(1).max(100),description:z.string().trim().max(4000)}),
+  z.object({type:z.enum(["addMonster","removeMonster"]),campaign:id,monster:id}),
   z.object({type:z.literal("addDMPC"),campaign:id,sheet:id,builder:z.boolean()}),
   z.object({type:z.literal("showDMPC"),campaign:id,entry:id,visible:z.boolean()}),
   z.object({type:z.literal("removeDMPC"),campaign:id,entry:id}),
@@ -162,6 +164,15 @@ social.post("/action",async c=>{
         .bind(campaign,a.name,a.description,Date.now(),me).run();
       return result.meta.changes?c.json({campaign}):c.json({error:"The DM perk is required."},403);
     }
+    case "addMonster":
+      if(!monsterIds.has(a.monster))return c.json({error:"Unknown monster."},400);
+      statement=db.prepare("INSERT OR IGNORE INTO campaign_monster(campaign_id,monster_id) SELECT id,? FROM campaign WHERE id=? AND dm=?")
+        .bind(a.monster,a.campaign,me);
+      break;
+    case "removeMonster":
+      statement=db.prepare("DELETE FROM campaign_monster WHERE monster_id=? AND campaign_id IN (SELECT id FROM campaign WHERE id=? AND dm=?)")
+        .bind(a.monster,a.campaign,me);
+      break;
     case "addDMPC":
       statement=db.prepare(`INSERT OR IGNORE INTO campaign_dmpc(id,campaign_id,sheet,builder)
         SELECT ?1,c.id,?2,?3 FROM campaign c WHERE c.id=?4 AND c.dm=?5 AND
@@ -201,6 +212,15 @@ social.post("/action",async c=>{
   if(!done.meta.changes)return c.json({error:a.type==="request"?"Already friends or a request is pending.":
     "This action is unavailable. Refresh to see the latest changes."},409);
   return c.json({ok:true});
+});
+
+social.get("/party/:id/monsters",async c=>{
+  const db=c.env.dnd_players,campaign=c.req.param("id"),me=c.get("user").id;
+  if(!await db.prepare("SELECT id FROM campaign WHERE id=? AND dm=?").bind(campaign,me).first())
+    return c.json({error:"Campaign owner only."},403);
+  const rows=await db.prepare("SELECT monster_id FROM campaign_monster WHERE campaign_id=?").bind(campaign).all<{monster_id:string}>();
+  c.header("Cache-Control","private, no-store");
+  return c.json(rows.results.map(row=>row.monster_id));
 });
 
 social.get("/party/:id",async c=>{

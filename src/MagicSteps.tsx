@@ -26,6 +26,7 @@ import "./magic.css";
 
 type Props={extra?:Extra[];savedPlay?:Session["state"];session?:Session;action:React.ReactNode;identity:React.ReactNode;health?:Health;profile?:Profile;inventory?:Inventory;edit?:(n:number)=>void;screen:"health"|"abilities"|"spells"|"review";base:Row;rows:Row[];origin?:Origin;background?:Origin;training:ClassDraft;rules:Rules;
   magic?:SpellDraft;scores?:Scores;update:(d:Partial<Draft>)=>void;go:(step:"health"|"appearance"|"equipment"|"abilities"|"spells")=>void};
+import {SpellText} from "./SpellCard";
 function useArticle(row?:Row){
   return useResource<Article>(row?"/api/reference/"+encodeURIComponent(row.id):"");
 }
@@ -103,11 +104,7 @@ function Ready({loaded,savedPlay,session,action,identity,health,profile,inventor
 const signed=(n:number)=>n>=0?"+"+n:String(n);
 const tier=(n:number)=>n?"Level "+n:"Cantrip";
 export function SpellDetails({row,close}:{row:Row;close:()=>void}){
-  const {data,failed}=useArticle(row);
-  return <Overlay title={row.name} close={close}><small>{row.title} · {row.edition}</small>
-    {data?<><dl>{Object.entries(data.facts).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      <p>{data.summary}</p>{data.blocks.map(([h,text],i)=>text!==data.summary&&<div className="mt-3 whitespace-pre-line" key={i}><strong>{h}</strong><p>{text}</p></div>)}</>:<p>{failed?"Spell details unavailable.":"Loading spell…"}</p>}
-  </Overlay>
+  return <Overlay title="Spell details" close={close}><SpellText row={row}/></Overlay>
 }
 type Inspect=(row:Row)=>void;
 export function SpellPicker({pool,inspect,change}:{pool:SpellPool;inspect:Inspect;change:(ids:string[])=>void}){

@@ -1,4 +1,6 @@
 import {Navigate} from "react-router";
+import {FeatDetails} from "./FeatDetails";
+import {SpellCard} from "./SpellCard";
 import {inCatalogue} from "./raceRules";
 import {useRaceArticle} from "./useRaceArticle";
 import {OriginTable} from "./OriginDisplay";
@@ -28,7 +30,7 @@ export type Row = {
   id:string; edition:number; section:Section; name:string; source:string; title:string;
   parent:string|null; topic:string; page:number|null; school:string|null; classes:string|null;
 };
-export type Article = {additionalSubclasses?:string[];choices?:OptionGuide;infusions?:InfusionGuide;upgrades?:{name:string;levels:number[];index:number}[];document?:string;tables?:Record<number,string[][]>;progression?:{titles:string[];values:string[][]};summary:string;facts:Record<string,string>;blocks:[string,string][];srd:boolean};
+export type Article = {featCard?:boolean;additionalSubclasses?:string[];choices?:OptionGuide;infusions?:InfusionGuide;upgrades?:{name:string;levels:number[];index:number}[];document?:string;tables?:Record<number,string[][]>;progression?:{titles:string[];values:string[][]};summary:string;facts:Record<string,string>;blocks:[string,string][];srd:boolean};
 const core = (r:Row)=>r.source==="PHB"||r.source==="XPHB";
 const clean = (s:string)=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f’']/g,"");
 const title = (k:Section,y:number)=>k==="Species"&&y===2014?"Races":k;
@@ -152,6 +154,11 @@ function Listing({section,rows,year,q}:{section?:Section;rows:Row[];year:number;
 function Page({row,rows}:{row:Row;rows:Row[]}){
  const {data,failed,base:baseSpecies}=useRaceArticle(row,rows);
  if(!data)return <Pending failed={failed}/>;
+ if(row.section==="Spells")return <SpellCard row={row} data={data}/>;
+ if(row.section==="Feats")return <article className="book-page">
+   <div className="book-source"><BookOpen size={16}/> {row.title} · {row.edition}{row.page?" · p. "+row.page:""}</div>
+   <FeatDetails data={data}/>
+ </article>;
  const y=row.edition;
  const parent=rows.find(r=>r.section==="Classes"&&r.name===row.topic);
  const children=rows.filter(r=>r.section==="Subclasses"&&r.topic===row.name);
@@ -254,7 +261,7 @@ function RulesDirectory(){
  const index=!section&&!q;
  return <>
    <div className="book-tools">
-    <h2>{current?.name||(section?title(section,year):q?"Search results":"Character options")}</h2>
+    <h2>{current?.section==="Spells"?"Spells":current?.name||(section?title(section,year):q?"Search results":"Character options")}</h2>
     <nav aria-label="Rules edition">{[2014,2024].map(y=><Link key={y} aria-current={year===y?"page":undefined} to={editionLink(y)}>{y}</Link>)}</nav>
    </div>
    <div className="book-body mt-6">

@@ -77,3 +77,23 @@
 .pack-contents form span{flex:1 1 7rem;overflow-wrap:anywhere}
 .playing .pack-contents form input[type=number]{width:4rem;padding:.4rem}
 .playing .pack-contents form button{padding:.4rem .6rem}
+.bag .gear-note{display:flex;align-items:flex-start;gap:.45rem;grid-column:1/-1}
+.bag .gear-note:only-child{justify-self:end}
+.bag .gear-note:not(:has(p)){grid-row:1;justify-self:end;z-index:1}
+.bag .gear-note:not(:has(p))+small{grid-row:1;grid-column:1;padding-right:2.4rem;align-self:center}
+.bag .gear-note .note-icon{padding:.35rem;min-height:1.9rem;color:#f6bf6c;border:1px solid #6c5230;border-radius:.4rem;background:#30261c}
+.bag .gear-note p{white-space:pre-wrap;overflow-wrap:anywhere;color:#f3d9ac;margin:.2rem 0 .45rem}
+.bag .note-editor{display:flex;flex-wrap:wrap;gap:.45rem;margin-bottom:.6rem}
+.bag .note-editor textarea{width:100%;min-width:0;resize:vertical;color:#f4e3cc;background:#131215;border:1px solid #816441;border-radius:.45rem;padding:.55rem}
+.coin-strip b{overflow-wrap:anywhere;min-width:0}
+.playing .wallet-transfer{display:grid;grid-template-columns:minmax(5rem,10rem) 5rem auto auto;gap:.45rem;align-items:center;justify-content:start;margin:-.35rem 0 1rem}
+.playing .wallet-transfer :is(input,select,button){min-width:0;width:100%;min-height:2.55rem;padding:.45rem .65rem}
+.playing .wallet-transfer small{grid-column:1/-1;color:#e3c598}
+.playing .wallet-transfer button:enabled{color:#ffd37c;background:#32271c;border-color:#946831}
+@media(max-width:600px){.playing .wallet-transfer{grid-template-columns:minmax(0,1fr) minmax(0,1fr);justify-content:stretch}}
+.playing .bag-top .coin-info{display:inline-grid;place-items:center;min-height:2rem;width:2rem;border:0;background:transparent;color:#ecc27f;padding:0}
+.playing .coin-info[aria-expanded=true]{background:#47351e;border-radius:50%}
+.wallet .coin-rates{display:grid;width:fit-content;gap:.25rem;padding:.5rem .85rem;margin:0 0 .65rem;background:#201c1c;border:1px solid #554535;border-radius:.5rem;color:#ffd47d;font-size:.88rem;font-variant-numeric:tabular-nums}
+.wallet .coin-rates span{display:grid;grid-template-columns:3rem auto 2.5rem;gap:.45rem;align-items:center}
+.wallet .coin-rates b{text-align:right;font-weight:500;color:#ede2d5}
+.wallet .coin-rates i{font-style:normal;color:#b29c80}
