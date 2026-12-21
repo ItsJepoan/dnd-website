@@ -135,6 +135,21 @@ test("campaign invites, character ownership, DM visibility and replacement after
     await send(friend,{...join,sheet:friend==="a"?"hero":"other"});
   }
   assert.equal((await (await request("b",party)).json()).length,2);
+  const memberA=async viewer=>(await (await request(viewer,party)).json()).find(r=>r.id==="a");
+  const reveal={...join,type:"showCharacter",visible:true};
+  await t.test("only the player controls roster details, never sheet access",async()=>{
+    const hidden=await memberA("b");
+    assert.equal(hidden.visible,0);
+    for(const field of ["hero","level","dead","builder","ownSheet","dmSheet"])assert.equal(hidden[field],null);
+    for(const viewer of ["dm","a"])assert.equal((await memberA(viewer)).hero,"hero");
+    for(const viewer of ["b","dm","stranger"])await send(viewer,reveal,409);
+    await send("a",reveal);
+    assert.equal((await memberA("b")).hero,"hero");
+    assert.equal((await request("b",sheet)).status,404);
+    await send("a",{...reveal,visible:false});
+    assert.equal((await memberA("b")).hero,null);
+    await send("a",reveal);
+  });
   for(const viewer of ["admin","b","stranger"])assert.equal((await request(viewer,sheet)).status,404);
   assert.equal((await (await request("dm",sheet)).json()).name,"hero");
   assert.equal((await request("a",party+"/monsters")).status,403);
@@ -147,6 +162,8 @@ test("campaign invites, character ownership, DM visibility and replacement after
   await send("a",replace,409);
   save("a","hero",true);
   await send("a",replace);
+  assert.equal((await memberA("b")).hero,null);
+  await send("a",reveal,409);
   assert.equal((await (await request("dm",sheet)).json()).name,"reserve");
   db.exec("DELETE FROM builder_sheet WHERE id='reserve'");
   assert.equal((await request("dm",sheet)).status,404);

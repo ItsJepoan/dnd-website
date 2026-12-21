@@ -31,6 +31,7 @@ const action=z.discriminatedUnion("type",[
   z.object({type:z.literal("removeDMPC"),campaign:id,entry:id}),
   z.object({type:z.literal("invite"),campaign:id,friend:id}),
   z.object({type:z.literal("decline"),campaign:id}),
+  z.object({type:z.literal("showCharacter"),campaign:id,sheet:id,builder:z.boolean(),visible:z.boolean()}),
   z.object({type:z.literal("join"),campaign:id,sheet:id,builder:z.boolean()}),
 ]);
 
@@ -198,6 +199,11 @@ social.post("/action",async c=>{
     case "decline":
       statement=db.prepare("DELETE FROM party_member WHERE campaign_id=? AND player=? AND joined=0").bind(a.campaign,me);
       break;
+    case "showCharacter":
+      statement=db.prepare(`UPDATE party_member SET visible=?
+        WHERE campaign_id=? AND player=? AND joined=1 AND sheet=? AND builder=?`)
+        .bind(Number(a.visible),a.campaign,me,a.sheet,Number(a.builder));
+      break;
     case "join":
       // Check ownership and death in the same write so a revival wins over a stale picker.
       statement=db.prepare(`UPDATE party_member SET sheet=?1,builder=?2,joined=1
@@ -230,10 +236,11 @@ social.get("/party/:id",async c=>{
     .bind(me,campaign).first<{owner:number}>();
   if(!access)return c.json({error:"Party unavailable."},404);
   const party=await db.prepare(`SELECT u.id,u.name,m.joined,coalesce(b.name,l.name) AS hero,
-    coalesce(b.level,l.level) AS level,b.dead,CASE WHEN ?3=1 THEN m.sheet END AS dmSheet,CASE WHEN u.id=?1 THEN m.sheet END AS ownSheet,m.builder
+    coalesce(b.level,l.level) AS level,b.dead,CASE WHEN ?3=1 THEN m.sheet END AS dmSheet,CASE WHEN u.id=?1 THEN m.sheet END AS ownSheet,
+    m.visible,CASE WHEN ?3=1 OR u.id=?1 THEN m.builder END AS builder
     FROM party_member m JOIN user u ON u.id=m.player
-    LEFT JOIN builder_sheet b ON m.builder=1 AND b.id=m.sheet AND b.user_id=u.id
-    LEFT JOIN character l ON m.builder=0 AND l.id=m.sheet AND l.user_id=u.id
+    LEFT JOIN builder_sheet b ON m.builder=1 AND b.id=m.sheet AND b.user_id=u.id AND (?3=1 OR u.id=?1 OR m.visible=1)
+    LEFT JOIN character l ON m.builder=0 AND l.id=m.sheet AND l.user_id=u.id AND (?3=1 OR u.id=?1 OR m.visible=1)
     WHERE m.campaign_id=?2 AND (m.joined=1 OR ?3=1) ORDER BY m.joined DESC,u.name COLLATE NOCASE`)
     .bind(me,campaign,access.owner).all();
   // Only the owner receives sheet identifiers. Players see revealed characters only.

@@ -180,9 +180,15 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
                 {!players.length&&<p>No players yet. Invite a friend to begin.</p>}
                 {players.map(m=><div key={m.id} className="party-row">
                   <span><strong>{m.name}{user.id===m.id?" · You":""}</strong>
-                    <small>{!m.joined?"Invited":!m.hero?"Choosing a character":m.hero+" · Level "+m.level+(m.dead?" · Dead":"")}</small>
+                    <small>{!m.joined?"Invited":!campaign.owner&&user.id!==m.id&&!m.visible?"Character hidden":!m.hero?"Choosing a character":m.hero+" · Level "+m.level+(m.dead?" · Dead":"")}</small>
                   </span>
                   {!!campaign.owner&&m.hero&&<Link to={url(id)+"&member="+encodeURIComponent(m.id)}>View sheet</Link>}
+                  {m.ownSheet&&<button className="dmpc-visibility" type="button"
+                    title="Share character name, level and death status with other players. Only you and the DM can open your sheet."
+                    onClick={()=>send({type:"showCharacter",campaign:id,sheet:m.ownSheet,builder:!!m.builder,visible:!m.visible},
+                      m.visible?"Character hidden from other players.":"Character visible to other players.")}>
+                    {m.visible?<><Eye size={16}/> Hide character</>:<><EyeOff size={16}/> Show character</>}
+                  </button>}
                   {m.ownSheet&&<Link to={"/dashboard?"+(m.builder?"sheet":"character")+"="+encodeURIComponent(m.ownSheet)}>My sheet</Link>}
                 </div>)}
               </section>
