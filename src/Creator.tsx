@@ -228,7 +228,7 @@ export default function Creator({user,initial,sheet,partyView,joining,readOnly=f
     }catch{setMessage("Could not save this change. Check your connection and try again.");return false}
     finally{setSaving(false)}
   }
-  const action=partyView?<small>DM view · Read only</small>:readOnly&&sheet?<div className="sheet-action">
+  const action=partyView?<small>Party view · Read only</small>:readOnly&&sheet?<div className="sheet-action">
     <Link className="action" to={"?sheet="+encodeURIComponent(sheet)+"&view=edit"}>Edit Character</Link>
   </div>:<div className="sheet-action"><button className="action" disabled={saving} onClick={confirm}>{saving?"Saving…":sheet&&!initial?.unfinished?"Save Changes":"Confirm Character"}</button>
     {message&&<p role="alert">{message}</p>}</div>;

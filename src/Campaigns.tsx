@@ -22,7 +22,7 @@ function Picker({campaign,busy,choose,companions}:{companions?:DMPC[];campaign:s
   return <section className="party-panel">
     <h2>{companions?"Choose a DMPC":"Choose your character"}</h2>
     {companions?<p>Choose a living, finished character. Only you can see it until you show it to players.</p>:
-    <p>Party members see your name, character and level. The DM can read your full character sheet, including notes and images.</p>}
+    <p>Your character starts hidden from other players. The DM can read your full character sheet, including notes and images.</p>}
     {failed?<p role="alert">Couldn’t load characters. Please refresh.</p>:!available?<p>Loading characters…</p>:
       !available.length?<p>{companions?"No more characters to add.":"Create your first character to join."}</p>:
       available.sort((a,b)=>Number(b.id===created)-Number(a.id===created)).map(h=>
@@ -81,7 +81,7 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
   const member=players.find(m=>m.id===user.id);
   const view=players.find(m=>m.id===params.get("member"));
   const mine=social.campaigns.filter(c=>!invited(c));
-  if(campaign?.owner&&view?.hero)return <PartySheet key={JSON.stringify([view.id,view.dmSheet,view.dead,view.level])} user={user}
+  if(view?.hero&&(campaign?.owner||view.fullSheet&&view.id!==user.id))return <PartySheet key={JSON.stringify([view.id,view.dmSheet,view.dead,view.level])} user={user}
     path={api+"/sheet/"+encodeURIComponent(view.id)} back={url(id)}/>;
   const shares=social.shares??[];
   const inbox=<>
@@ -180,15 +180,22 @@ export default function Campaigns({user,social,failed,notifications,friendList}:
                 {!players.length&&<p>No players yet. Invite a friend to begin.</p>}
                 {players.map(m=><div key={m.id} className="party-row">
                   <span><strong>{m.name}{user.id===m.id?" · You":""}</strong>
-                    <small>{!m.joined?"Invited":!campaign.owner&&user.id!==m.id&&!m.visible?"Character hidden":!m.hero?"Choosing a character":m.hero+" · Level "+m.level+(m.dead?" · Dead":"")}</small>
+                    <small>{!m.joined?"Invited":!campaign.owner&&user.id!==m.id&&!m.visible?"Character hidden":!m.hero?"Choosing a character":m.level==null?m.hero:m.hero+" · Level "+m.level+(m.dead?" · Dead":"")}</small>
                   </span>
-                  {!!campaign.owner&&m.hero&&<Link to={url(id)+"&member="+encodeURIComponent(m.id)}>View sheet</Link>}
-                  {m.ownSheet&&<button className="dmpc-visibility" type="button"
-                    title="Share character name, level and death status with other players. Only you and the DM can open your sheet."
-                    onClick={()=>send({type:"showCharacter",campaign:id,sheet:m.ownSheet,builder:!!m.builder,visible:!m.visible},
-                      m.visible?"Character hidden from other players.":"Character visible to other players.")}>
-                    {m.visible?<><Eye size={16}/> Hide character</>:<><EyeOff size={16}/> Show character</>}
-                  </button>}
+                  {(!!campaign.owner||!!m.fullSheet&&m.id!==user.id)&&m.hero&&<Link to={url(id)+"&member="+encodeURIComponent(m.id)}>View sheet</Link>}
+                  {m.ownSheet&&<label className="party-sharing">
+                    <span>Other players</span>
+                    <select value={m.fullSheet?"full":m.visible?"name":"hidden"} onChange={event=>{
+                      const mode=event.target.value;
+                      send({type:"showCharacter",campaign:id,sheet:m.ownSheet,builder:!!m.builder,visible:mode!=="hidden",fullSheet:mode==="full"},
+                        mode==="full"?"Party members can read your full sheet.":mode==="name"?"Only your character’s name is visible to other players.":"Character hidden from other players.");
+                    }}>
+                      <option value="hidden">Hidden</option>
+                      <option value="name">Name only</option>
+                      <option value="full">Full sheet</option>
+                    </select>
+                    <small>Full sheet includes notes and images. Read only.</small>
+                  </label>}
                   {m.ownSheet&&<Link to={"/dashboard?"+(m.builder?"sheet":"character")+"="+encodeURIComponent(m.ownSheet)}>My sheet</Link>}
                 </div>)}
               </section>

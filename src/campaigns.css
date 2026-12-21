@@ -104,3 +104,8 @@
 .invite-row button:hover {text-decoration:underline}
 .dmpc-row .dmpc-visibility{display:inline-flex;align-items:center;gap:.45rem;border:1px solid #66503a;border-radius:.5rem;padding:.4rem .7rem}
 .dmpc-row>button:last-child{color:#eda59b}
+
+.party-sharing{display:grid;grid-template-columns:auto auto;align-items:center;gap:.3rem .65rem;max-width:100%;font-size:.9rem}
+.party-sharing select{width:auto;padding:.45rem .6rem;color:#ffe1a4;background:#211e20;border:1px solid #816138;border-radius:.45rem}
+.party-sharing small{grid-column:1/-1;max-width:32ch}
+@media(max-width:420px){.party-sharing{grid-template-columns:1fr}}
